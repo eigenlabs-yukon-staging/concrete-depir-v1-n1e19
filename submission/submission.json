@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "title": "Starter: Finite-difference two-server PIR (4 KiB records) at n = 10^19",
+  "title": "Finite-difference two-server PIR (4 KiB records), instance (m, D) = (52, 23): fewest W within S <= 16n at n = 10^19",
   "claims": [
     {
-      "statement": "For every odd D with 3 <= D <= m/2, the two-server finite-difference scheme of proof.md (one 4 KiB record per evaluation point, w = 32768 copies) is perfectly correct and perfectly private, and its per-server quantities and client gate counts match proof.md section 0 and costs.py.",
+      "statement": "For every odd D with 3 <= D <= m/2, the two-server finite-difference scheme of proof.md (one 4 KiB record per evaluation point, w = 32768 copies) is perfectly correct and perfectly private, and its per-server quantities and client gate counts match proof.md section 0 and costs.py; the listed instance (m, D) = (52, 23), n0 = w C(52, 23) >= 10^19, padded to n = 10^19, gives (W, S, C, L, P) = (2648060816719924, 147573952589676412928, 2648060816719924, 10592324079316208, 2712816523507125190656).",
       "evidence": [
         "proof.md",
         "costs.py"
@@ -15,58 +15,58 @@
         "kind": "theorem",
         "data": {
           "family": "finite-differences",
-          "variant": "fd-table-4KiB",
+          "variant": "fd-table-4KiB (headline (52,23), S <= 16n budget)",
           "params": "integer m, odd integer D, 3 <= D <= m/2, k = 32768",
           "costs_sha256": "200dd6a9032225ddcfc536803858e793dc9aa6f5ea5b6c5fcd628e9ea6b87b70",
           "headline_point": {
-            "id": "m56D17",
-            "n0": "3211183185651302400",
+            "id": "m52D23",
+            "n0": "11562854972050636800",
             "s1": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "147573952589676412928",
+              "80812402854",
+              "80812402854",
+              "2648060816719872",
+              "52",
+              "2565242570917448777728",
+              "52",
+              "2648060816719872"
             ],
             "s2": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "147573952589676412928",
+              "80812402854",
+              "80812402854",
+              "2648060816719872",
+              "52",
+              "2565242570917448777728",
+              "52",
+              "2648060816719872"
             ],
-            "gq": "34445",
-            "gr": "221394923786322",
+            "gq": "33922",
+            "gr": "10592324079282286",
             "kc": "p",
             "kp": "p"
           },
           "conversion": {
-            "kind": "copies",
-            "x": "m56D17",
+            "kind": "pad",
+            "x": "m52D23",
             "y": "",
             "a": "1",
             "b": "1"
           },
           "exact_scores": {
-            "W": "221393234690272",
-            "S": "9444732965739290427392",
-            "C": "221393234690104",
-            "L": "885579695180133",
-            "P": "169638992484320669204480"
+            "W": "2648060816719924",
+            "S": "147573952589676412928",
+            "C": "2648060816719924",
+            "L": "10592324079316208",
+            "P": "2712816523507125190656"
           }
         }
       }
     },
     {
-      "statement": "Server work W = 221393234690272 at n = 10^19 (copies of m56D17).",
+      "statement": "Server work W = 2648060816719924 at n = 10^19 (native point m52D23, pad: n0 = w C(52,23) >= n).",
       "score": {
-        "numerator": "221393234690272",
+        "numerator": "2648060816719924",
         "denominator": "1"
       },
       "evidence": [
@@ -75,9 +75,9 @@
       ]
     },
     {
-      "statement": "Per-server storage S = 9444732965739290427392 bits at n = 10^19 (copies of m56D17).",
+      "statement": "Per-server storage S = 147573952589676412928 bits at n = 10^19 (native point m52D23, pad: n0 = w C(52,23) >= n).",
       "score": {
-        "numerator": "9444732965739290427392",
+        "numerator": "147573952589676412928",
         "denominator": "1"
       },
       "evidence": [
@@ -86,9 +86,9 @@
       ]
     },
     {
-      "statement": "Per-server communication C = 221393234690104 bits at n = 10^19 (copies of m56D17).",
+      "statement": "Per-server communication C = 2648060816719924 bits at n = 10^19 (native point m52D23, pad: n0 = w C(52,23) >= n).",
       "score": {
-        "numerator": "221393234690104",
+        "numerator": "2648060816719924",
         "denominator": "1"
       },
       "evidence": [
@@ -97,9 +97,9 @@
       ]
     },
     {
-      "statement": "Client work L = 885579695180133 gates at n = 10^19 (copies of m56D17).",
+      "statement": "Client work L = 10592324079316208 gates at n = 10^19 (native point m52D23, pad: n0 = w C(52,23) >= n).",
       "score": {
-        "numerator": "885579695180133",
+        "numerator": "10592324079316208",
         "denominator": "1"
       },
       "evidence": [
@@ -108,9 +108,9 @@
       ]
     },
     {
-      "statement": "Preprocessing P = 169638992484320669204480 units at n = 10^19 (copies of m56D17).",
+      "statement": "Preprocessing P = 2712816523507125190656 units at n = 10^19 (native point m52D23, pad: n0 = w C(52,23) >= n).",
       "score": {
-        "numerator": "169638992484320669204480",
+        "numerator": "2712816523507125190656",
         "denominator": "1"
       },
       "evidence": [
@@ -166,47 +166,47 @@
         "k": 19,
         "pts": [
           {
-            "id": "m56D17",
-            "n0": "3211183185651302400",
+            "id": "m52D23",
+            "n0": "11562854972050636800",
             "s1": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "147573952589676412928",
+              "80812402854",
+              "80812402854",
+              "2648060816719872",
+              "52",
+              "2565242570917448777728",
+              "52",
+              "2648060816719872"
             ],
             "s2": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "147573952589676412928",
+              "80812402854",
+              "80812402854",
+              "2648060816719872",
+              "52",
+              "2565242570917448777728",
+              "52",
+              "2648060816719872"
             ],
-            "gq": "34445",
-            "gr": "221394923786322",
+            "gq": "33922",
+            "gr": "10592324079282286",
             "kc": "p",
             "kp": "p"
           }
         ],
         "conversion": {
-          "kind": "copies",
-          "x": "m56D17",
+          "kind": "pad",
+          "x": "m52D23",
           "y": "",
           "a": "1",
           "b": "1"
         },
         "claimed_scores": {
-          "W": "221393234690272",
-          "S": "9444732965739290427392",
-          "C": "221393234690104",
-          "L": "885579695180133",
-          "P": "169638992484320669204480"
+          "W": "2648060816719924",
+          "S": "147573952589676412928",
+          "C": "2648060816719924",
+          "L": "10592324079316208",
+          "P": "2712816523507125190656"
         }
       }
     }

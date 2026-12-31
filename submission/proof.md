@@ -5,6 +5,38 @@
 > evaluation point. Every cost below is exact for the circuits described. `costs.py` evaluates the cost theorem
 > (§5) and lists the 31 native points (§6).
 
+## Headline point of this submission (S ≤ 16n budget at n = 10^19)
+
+This submission re-presents the challenge starter's finite-difference theorem unchanged. That covers `proof.md`
+sections 0–7 below and `costs.py`, byte-identical to the starter (`costs_sha256` `200dd6a9…`). The only change is the
+**declared headline candidate**: the listed native point `(m, D) = (52, 23)`, padded to `n = 10^19` (rules §5.1,
+`n0 = w·C(52, 23) = 11,562,854,972,050,636,800 ≥ 10^19`). Among all single instances, copies and two-part direct sums
+of this theorem, it has the fewest `W` within the storage budget `S ≤ 16n`. With `r = 11`,
+`V(52, 11) = 80,812,402,854`, `Z(52, 23) = 78,284,990,567,549,096` and `Q(52, 23) = 33,922` (table of §4.3), the
+theorem's expressions give, per server (both identical):
+
+| Quantity | Value |
+|---|---|
+| `S_j = w·2^52` | 147,573,952,589,676,412,928 |
+| `R_j = B_j = V(52, 11)` | 80,812,402,854 |
+| `U_j = w·V(52, 11)` | 2,648,060,816,719,872 |
+| `G_A,j = m` | 52 |
+| `G_P,j = w·Z(52, 23)` | 2,565,242,570,917,448,777,728 |
+| `C_q,j = m`, `C_a,j = w·V(52, 11)` | 52, 2,648,060,816,719,872 |
+
+The client has `G_Q = Q(52, 23) = 33,922` and
+`G_R = Σ_{s=2..11} C(52, s) + w·(4·V − 3) + 3·(w − 1) = 10,592,324,079,282,286`. Hence at `n = 10^19`:
+
+    W = 2,648,060,816,719,924    S = 147,573,952,589,676,412,928 (≈ 14.76 n)    C = 2,648,060,816,719,924
+    L = 10,592,324,079,316,208   P = 2,712,816,523,507,125,190,656
+
+There is a second, independent reason the instance is valid. `(52, 23)` is one of the starter's 31 listed instances
+(§6), so its `Q` value and its exhaustive/witness ODC coverage status are exactly those stated in §4.3. Perfect
+correctness and perfect privacy are unchanged (§2, §3). Attribution: the theorem, proof and cost script are the
+challenge starter's, an exact-circuit version of Henzinger–Ragavan (EUROCRYPT 2026, §7). This submission
+contributes only the choice of headline point for the `16n` storage budget, which the board has not yet covered.
+
+
 Notation. `w = 32768` (one block). `C(a, b)` is a binomial coefficient, zero when `b < 0` or `b > a`.
 `V(m, r) = Σ_{s=0..r} C(m, s)`. `[m] = {0, …, m−1}`. For `U ⊆ [m]`, `1_U ∈ {0,1}^m` is its indicator vector and
 `int(x) = Σ_p x_p 2^p`. All arithmetic on bits is over F₂; ⊕ is XOR.
