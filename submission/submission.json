@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "title": "Starter: Finite-difference two-server PIR (4 KiB records) at n = 10^19",
+  "title": "FDH (half-cube finite differences, m = 2D-1) + split download: nominated direct sums for the storage budgets n, 1.1n, 2n, 4n at n = 10^19",
   "claims": [
     {
-      "statement": "For every odd D with 3 <= D <= m/2, the two-server finite-difference scheme of proof.md (one 4 KiB record per evaluation point, w = 32768 copies) is perfectly correct and perfectly private, and its per-server quantities and client gate counts match proof.md section 0 and costs.py.",
+      "statement": "Part I: for all integers N >= 3, l >= 1 with 2^l < N, the split-download scheme SPLIT(N, l) of proof.md is perfectly correct and private with the exact quantities of proof.md Part I section 0. Part II: the challenge starter's finite-difference theorem (proof.md Part II; its native-point list is not used). Part III: for every odd D >= 7, with m = 2D - 1 and r = (D-1)/2, the scheme FDH(D) of proof.md Part III (the starter's finite-difference scheme storing only the points of weight >= D, block alpha(y) holding f(y), where alpha identifies y with its complement; the client drops reads at points of weight < D by weight predicates) is perfectly correct and private for databases of 32768 C(m, D) bits, with per server S = 32768 2^(m-1), R = B = V(m, r), U = Ca = 32768 V(m, r), GA = 2(m-1), GP = 32768 Z(m, D), Cq = m, and client GQ = Q(m, D), GR = G_pred(D) + 32768 (4 V(m, r) - 1) + 3 (32768 - 1), with Q and the counter count in G_pred procedure-defined by costs.py. The submission's native points are FDH(11), FDH(19), FDH(21) and three split points (costs.py native_points()). The nominated direct sum (fdh41_21, 641, fdh37_19, 7507) gives at n = 10^19 (W, S, C, L, P) = (76827442511153064, 39998720090491060224, 76827442510561358, 307439352309185584, 644854909577759031296) with S <= 4n; the other nominated sums give S <= 1n: (fdh21_11, 174942377, split7978051364587700224, 1) with W = 4148939838730361448; S <= 1.1n: (fdh21_11, 209930853, split7573661630570561536, 1) with W = 3978727803557552072; S <= 2n: (fdh21_11, 524827132, split3934154082205302784, 1) with W = 2446819511326281568.",
       "evidence": [
         "proof.md",
         "costs.py"
@@ -14,59 +14,87 @@
         "size": "1e19",
         "kind": "theorem",
         "data": {
-          "family": "finite-differences",
-          "variant": "fd-table-4KiB",
-          "params": "integer m, odd integer D, 3 <= D <= m/2, k = 32768",
-          "costs_sha256": "200dd6a9032225ddcfc536803858e793dc9aa6f5ea5b6c5fcd628e9ea6b87b70",
+          "family": "split-download + fd-half-cube",
+          "variant": "direct sums: FDH(11)+split for S<=n, 1.1n, 2n; FDH(21)+FDH(19) for S<=4n (headline)",
+          "params": "Part I: integers N >= 3, l >= 1, 2^l < N; Part III: odd integer D >= 7, m = 2D - 1, w = 32768",
+          "costs_sha256": "216711146cce28f9bfc7ef6147daa7d6011025172562604d25418d32dc12bb85",
           "headline_point": {
-            "id": "m56D17",
-            "n0": "3211183185651302400",
+            "id": "fdh41_21",
+            "n0": "8818817014824960",
             "s1": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "36028797018963968",
+              "1594831736",
+              "1594831736",
+              "52259446325248",
+              "80",
+              "571409580086919168",
+              "41",
+              "52259446325248"
             ],
             "s2": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "36028797018963968",
+              "1594831736",
+              "1594831736",
+              "52259446325248",
+              "80",
+              "571409580086919168",
+              "41",
+              "52259446325248"
             ],
-            "gq": "34445",
-            "gr": "221394923786322",
+            "gq": "16781",
+            "gr": "209131282259593",
             "kc": "p",
             "kp": "p"
           },
           "conversion": {
-            "kind": "copies",
-            "x": "m56D17",
-            "y": "",
-            "a": "1",
-            "b": "1"
+            "kind": "direct_sum",
+            "x": "fdh41_21",
+            "y": "fdh37_19",
+            "a": "641",
+            "b": "7507"
           },
           "exact_scores": {
-            "W": "221393234690272",
-            "S": "9444732965739290427392",
-            "C": "221393234690104",
-            "L": "885579695180133",
-            "P": "169638992484320669204480"
+            "W": "76827442511153064",
+            "S": "39998720090491060224",
+            "C": "76827442510561358",
+            "L": "307439352309185584",
+            "P": "644854909577759031296"
+          },
+          "second_point": {
+            "id": "fdh37_19",
+            "n0": "579096802099200",
+            "s1": [
+              "2251799813685248",
+              "176142312",
+              "176142312",
+              "5771831279616",
+              "72",
+              "31781357220134912",
+              "37",
+              "5771831279616"
+            ],
+            "s2": [
+              "2251799813685248",
+              "176142312",
+              "176142312",
+              "5771831279616",
+              "72",
+              "31781357220134912",
+              "37",
+              "5771831279616"
+            ],
+            "gq": "12286",
+            "gr": "23096603221091",
+            "kc": "p",
+            "kp": "p"
           }
         }
       }
     },
     {
-      "statement": "Server work W = 221393234690272 at n = 10^19 (copies of m56D17).",
+      "statement": "Server work W = 76827442511153064 at n = 10^19 (nominated direct sum 641 x fdh41_21 + 7507 x fdh37_19).",
       "score": {
-        "numerator": "221393234690272",
+        "numerator": "76827442511153064",
         "denominator": "1"
       },
       "evidence": [
@@ -75,9 +103,9 @@
       ]
     },
     {
-      "statement": "Per-server storage S = 9444732965739290427392 bits at n = 10^19 (copies of m56D17).",
+      "statement": "Per-server storage S = 39998720090491060224 bits at n = 10^19 (nominated direct sum 641 x fdh41_21 + 7507 x fdh37_19).",
       "score": {
-        "numerator": "9444732965739290427392",
+        "numerator": "39998720090491060224",
         "denominator": "1"
       },
       "evidence": [
@@ -86,9 +114,9 @@
       ]
     },
     {
-      "statement": "Per-server communication C = 221393234690104 bits at n = 10^19 (copies of m56D17).",
+      "statement": "Per-server communication C = 76827442510561358 bits at n = 10^19 (nominated direct sum 641 x fdh41_21 + 7507 x fdh37_19).",
       "score": {
-        "numerator": "221393234690104",
+        "numerator": "76827442510561358",
         "denominator": "1"
       },
       "evidence": [
@@ -97,9 +125,9 @@
       ]
     },
     {
-      "statement": "Client work L = 885579695180133 gates at n = 10^19 (copies of m56D17).",
+      "statement": "Client work L = 307439352309185584 gates at n = 10^19 (nominated direct sum 641 x fdh41_21 + 7507 x fdh37_19).",
       "score": {
-        "numerator": "885579695180133",
+        "numerator": "307439352309185584",
         "denominator": "1"
       },
       "evidence": [
@@ -108,9 +136,9 @@
       ]
     },
     {
-      "statement": "Preprocessing P = 169638992484320669204480 units at n = 10^19 (copies of m56D17).",
+      "statement": "Preprocessing P = 644854909577759031296 units at n = 10^19 (nominated direct sum 641 x fdh41_21 + 7507 x fdh37_19).",
       "score": {
-        "numerator": "169638992484320669204480",
+        "numerator": "644854909577759031296",
         "denominator": "1"
       },
       "evidence": [
@@ -123,7 +151,7 @@
     {
       "id": "run_costs",
       "source": "costs.py",
-      "purpose": "Run starter small_case_test() and emit declared native points in the Docker sandbox.",
+      "purpose": "Run the starter's query-circuit tests, the split-download selector tests, the starter's query tests at m = 2D - 1, and the FDH tests (counts, joint-protocol simulation, functional runs at D = 5, 7, 9, exhaustive counter-network and predicate tests, predicate tests at D = 9, 11, exact ODC and functional-duplicate scans), and emit the native points and the nominations in the Docker sandbox.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -166,47 +194,75 @@
         "k": 19,
         "pts": [
           {
-            "id": "m56D17",
-            "n0": "3211183185651302400",
+            "id": "fdh41_21",
+            "n0": "8818817014824960",
             "s1": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "36028797018963968",
+              "1594831736",
+              "1594831736",
+              "52259446325248",
+              "80",
+              "571409580086919168",
+              "41",
+              "52259446325248"
             ],
             "s2": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "36028797018963968",
+              "1594831736",
+              "1594831736",
+              "52259446325248",
+              "80",
+              "571409580086919168",
+              "41",
+              "52259446325248"
             ],
-            "gq": "34445",
-            "gr": "221394923786322",
+            "gq": "16781",
+            "gr": "209131282259593",
+            "kc": "p",
+            "kp": "p"
+          },
+          {
+            "id": "fdh37_19",
+            "n0": "579096802099200",
+            "s1": [
+              "2251799813685248",
+              "176142312",
+              "176142312",
+              "5771831279616",
+              "72",
+              "31781357220134912",
+              "37",
+              "5771831279616"
+            ],
+            "s2": [
+              "2251799813685248",
+              "176142312",
+              "176142312",
+              "5771831279616",
+              "72",
+              "31781357220134912",
+              "37",
+              "5771831279616"
+            ],
+            "gq": "12286",
+            "gr": "23096603221091",
             "kc": "p",
             "kp": "p"
           }
         ],
         "conversion": {
-          "kind": "copies",
-          "x": "m56D17",
-          "y": "",
-          "a": "1",
-          "b": "1"
+          "kind": "direct_sum",
+          "x": "fdh41_21",
+          "y": "fdh37_19",
+          "a": "641",
+          "b": "7507"
         },
         "claimed_scores": {
-          "W": "221393234690272",
-          "S": "9444732965739290427392",
-          "C": "221393234690104",
-          "L": "885579695180133",
-          "P": "169638992484320669204480"
+          "W": "76827442511153064",
+          "S": "39998720090491060224",
+          "C": "76827442510561358",
+          "L": "307439352309185584",
+          "P": "644854909577759031296"
         }
       }
     }
