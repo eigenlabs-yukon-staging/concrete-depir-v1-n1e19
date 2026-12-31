@@ -1,15 +1,286 @@
-# Starter submission: finite differences with 4 KiB records
+# Split download ⊕ finite differences: a nominated direct sum within S ≤ 2n at n = 10^19
 
-> Written against `rules.md` revision 6.4, sections 2 to 8. The
-> scheme is Henzinger–Ragavan's two-server finite-difference construction with odd degree, one 4 KiB record per
-> evaluation point. Every cost below is exact for the circuits described. `costs.py` evaluates the cost theorem
-> (§5) and lists the 31 native points (§6).
+> Written against `rules.md` revision 6.4, sections 2 to 8. This submission states two theorems:
+> - **Part I**, the split-download scheme `SPLIT(N, l)`, with an exact range-aware `2N + o(N)` selector. This is my
+>   earlier submission `72e17761`, restated in full.
+> - **Part II**, the challenge starter's finite-difference theorem, restated unchanged except that the instance
+>   `(11, 5)` is added to its listed points.
+>
+> It also nominates direct sums of the two (rules §5.3, **Part III**). Within each part, "§k" refers to that part's
+> own section `k`; "rules §k" refers to `rules.md`. `costs.py` evaluates both theorems and the nominations.
+
+## Headline candidate: the nominated direct sum for the budget S ≤ 2n
+
+`(X, a, Y, b) = ((11, 5), 251,933,776,485, SPLIT(6,186,020,913,608,458,240), 1)`. Its exact costs at `n = 10^19` are:
+
+    W = 3,646,122,749,262,422,615     S = 19,999,999,999,942,492,160     C = 3,646,119,977,990,881,291
+    L = 14,584,493,775,496,901,788     P = 62,267,473,857,788,149,760
+
+`S ≤ 2n` holds, and `W` is 27.08% below `n/2 = 5·10^18`, the `W` of my split-download point `72e17761`
+(`S = n/2`).
+
+**Why mixing helps.** Per data bit, `(11, 5)` costs about `67/462 ≈ 0.145` read-weighted units of `W` against `0.5`
+for split download, but it stores `2^11/462 ≈ 4.43` bits per data bit against `0.5`. A direct sum moves as many data
+bits as the storage budget allows from split download to `(11, 5)` copies.
+
+The instance `(11, 5)` and the copy counts `a` were chosen by a parameter search over odd-`D` instances with
+`6 ≤ m ≤ 25`, taking for each the largest `a` that fits the budget. This search is descriptive; no optimality is
+claimed, only the exact costs stated.
+
+## Part I. Split download (from submission 72e17761)
+
+Notation. `w = 32768`. `⌈·⌉`, `⌊·⌋` as usual, `[P]` is 1 if `P` holds and 0 otherwise. `ℓ(N) = ⌈log₂ N⌉ =
+(N−1).bit_length()` is the index width of rules §3. Bit strings are indexed from 0; "LSB first" lists the bits of an
+unsigned binary number by increasing significance.
+
+### I.0 The theorem
+
+**Theorem.** Let `N` and `l` be integers with `N ≥ 3`, `l ≥ 1` and `2^l < N`. Put `h_1 = ⌈N/2⌉`, `h_2 = ⌊N/2⌋`,
+`ℓ = ℓ(N)` and `G = ⌈N / 2^l⌉`. There is a two-server PIR scheme `SPLIT(N, l)` for databases of `n0 = N` bits, with
+perfect correctness (`ε_c = 0`) and perfect privacy (`ε_p = 0`), whose circuits have, for server `j ∈ {1, 2}`,
+
+| Quantity | Server `j` |
+|---|---|
+| `S_j` | `h_j` |
+| `R_j` | `⌈h_j / w⌉` |
+| `B_j` | `⌈h_j / w⌉` |
+| `U_j` | `h_j` |
+| `G_A,j` | `0` |
+| `G_P,j` | `0` |
+| `C_q,j` | `0` |
+| `C_a,j` | `h_j` |
+
+and, for the client, `G_Q = 0` and `G_R = G_SEL(N, l)`, where
+
+    G_SEL(N, l) = (N − f) + (N − 2^l) + dec(G, ℓ − l) + 3·(2^l − 1),      f = [G = 2]·(2^(l+1) − N),
+
+and `dec(G, k)` is defined for integers `k ≥ 1` and `2^(k−1) < G ≤ 2^k` by
+
+    dec(2, 1) = 0,
+    for k ≥ 2, with k1 = ⌊k/2⌋, k2 = k − k1, H = ⌈G / 2^k1⌉:
+    dec(G, k) = ( G − [H = 2]·(2^(k1+1) − G) − [G − (H−1)·2^k1 = 1] ) + dec(H, k2) + dec(2^k1, k1).
+
+(The recursion is well founded: `2^(k2−1) < H ≤ 2^k2` and `2^(k1−1) < 2^k1 ≤ 2^k1`, shown in §4.3; and
+`2^(ℓ−l−1) < G ≤ 2^(ℓ−l)` because `2^(ℓ−1) < N ≤ 2^ℓ`.) Hence the scored costs of the native point are
+
+    W = w·⌈h_1/w⌉,   S = h_1,   C = h_1,   L = G_SEL(N, l),   P = h_1.
+
+All of these are exact values (not bounds) for the circuits described below.
+
+**Listed points (Part I).** Three split-download points are listed. Each is the `Y` part of one nominated direct
+sum (Part III). For each, `l = best_l(N)` is the smallest `l` minimising `G_SEL(N, l)`. In all three, `N` is even and
+`h_1 = h_2 = N/2` is an exact multiple of `w`, so `R_j = B_j = N/(2w)` and the last block is full:
+
+| `N` | `l` | `ℓ(N)` | `G` | `dec(G, ℓ − l)` | `S_j = U_j = C_a,j = N/2` | `R_j = B_j` | `G_R = G_SEL(N, l)` |
+|---|---|---|---|---|---|---|---|
+| `8,474,408,365,443,383,296` | 31 | 63 | `3,946,203,909` | `3,946,330,855` | `4,237,204,182,721,691,648` | `129,309,209,677,786` | `16,948,816,739,128,064,740` |
+| `6,186,020,913,608,458,240` | 31 | 63 | `2,880,590,462` | `2,880,701,077` | `3,093,010,456,804,229,120` | `94,391,188,256,965` | `12,372,041,834,392,584,850` |
+| `1,100,715,465,056,124,928` | 29 | 60 | `2,050,242,322` | `2,050,338,724` | `550,357,732,528,062,464` | `16,795,585,099,123` | `2,201,430,933,236,330,401` |
+
+For each point, `G_A,j = G_P,j = C_q,j = G_Q = 0`, and both error bounds are perfect.
+
+### I.1 The scheme
+
+**Data structures and layout.** `DS_1 = (x_0, …, x_{h_1−1})`: bit `t` of `DS_1` (position `t`) is `x_t`.
+`DS_2 = (x_{h_1}, …, x_{N−1})`: bit `t` of `DS_2` is `x_{h_1 + t}`. So `S_1 = h_1`, `S_2 = h_2`, and block `b` of
+`DS_j` holds positions `[b·w, (b+1)·w)`; the last block of `DS_j` is partial when `w ∤ h_j` (its positions `≥ h_j` read
+as constant zeros and are not stored, rules §3). There is one copy of one structure per server, so there are no
+alignment gaps.
+
+**Preprocessing.** `Preprocess_j` outputs the listed sub-vector of its input `x`. This is wiring: no gate
+(`G_P,j = 0`); writing the `S_j` bits is charged in `P` through `S_j`. Servers use no coins.
+
+**Query.** The client uses no coins and sends the empty string to both servers: `C_q,1 = C_q,2 = 0`, `G_Q = 0`.
+
+**Answer.** Server `j` has `R_j = ⌈h_j/w⌉` read nodes, read node `b` (`b = 0, …, R_j − 1`) at the constant address
+`b` (empty offset, constant base `b`; every address lies in `[0, ⌈S_j/w⌉)`). The answer `a_j` is the first `h_j`
+output wires of the concatenated reads, i.e. `a_j = DS_j` (`C_a,j = h_j` bits). The constant-zero wires past
+position `h_j` of the last block are not part of the answer and feed nothing. No gate is used: `G_A,j = 0`.
+
+**Reconstruction.** The client concatenates `a_1 ‖ a_2 = (x_0, …, x_{N−1})` (wiring) and outputs `SEL(N, l)`
+applied to the `N` data wires and the `ℓ` index wires (section 4.3), which outputs `x_i` for every `i ∈ [0, N)`.
+
+### I.2 Correctness
+
+`a_1 ‖ a_2 = x` on every execution (the reads return the stored bits, and `DS_1 ‖ DS_2 = x` by construction).
+By Lemma 3 (§4.3) the selector outputs `x_i` for every `x ∈ {0,1}^N` and every index `i ∈ [0, N)`. No coin is used
+anywhere, so the output equals `x_i` on every execution: `ε_c = 0` (perfect), declared `kc = "perfect"`.
+
+### I.3 Privacy
+
+Server `j`'s view consists of `DS_j` (a fixed function of `x`), the query (the empty string for every index) and the
+blocks it reads and the answer it sends (fixed functions of `DS_j`). The view is therefore identical for any two
+indices: the statistical distance is exactly 0 for each server, `ε_p = 0` (perfect), declared `kp = "perfect"`.
+
+### I.4 Circuits and exact counts
+
+Model (rules §3): a gate is any function of at most two bits, cost 1; wires, fan-out and constants are free. All
+selector gates below are two-input gates with two distinct non-constant inputs; a negated literal `¬u` used as an
+input is absorbed into the truth table of the consuming gate, so **no NOT gate is ever built**, and the circuit
+output is a positive wire.
+
+#### I.4.1 Preprocessing and storage
+
+`S_j = h_j`, `G_P,j = 0`, `P_j = S_j + G_P,j = h_j`. Hence `S = P = h_1 = ⌈N/2⌉`.
+
+#### I.4.2 Answer: `R_j = B_j = ⌈h_j/w⌉`, `U_j = h_j`, `G_A,j = 0`, `C_a,j = h_j`
+
+The `R_j` constant addresses are pairwise distinct, so `B_j = R_j` and there is no static duplicate read. Every stored
+position `t < h_j` is an answer output wire, so `U_j = h_j = S_j`. `W_j = w·R_j + G_A,j = w·⌈h_j/w⌉`, and
+`W = max_j W_j = w·⌈h_1/w⌉` (because `h_1 ≥ h_2`). `C_j = C_q,j + C_a,j = h_j`, so `C = h_1`.
+
+#### I.4.3 Reconstruction: the selector `SEL(N, l)` and `G_R = G_SEL(N, l)`
+
+Inputs: data wires `x_0, …, x_{N−1}` and index wires `i_0, …, i_{ℓ−1}` (LSB first). Write `i = hi·2^l + lo` with
+`lo = i mod 2^l` (wires `i_0..i_{l−1}`) and `hi = ⌊i / 2^l⌋` (wires `i_l..i_{ℓ−1}`, `k = ℓ − l` wires). For a valid
+index `i < N`, `hi ∈ [0, G)`. For `h ∈ [0, G)` and `j ∈ [0, 2^l)` write `x_{h,j} = x_{h·2^l + j}` (defined iff
+`h·2^l + j < N`), and let `H_j = {h ∈ [0, G) : h·2^l + j < N}`. Since `G ≥ 2` (because `2^l < N`), group `h = 0` is
+full (`2^l < N`), all groups `h < G − 1` are full, and the last group `G − 1` holds `s = N − (G−1)·2^l ∈ [1, 2^l]`
+data bits. So `|H_j| = G` for `j < s` and `|H_j| = G − 1` for `j ≥ s`.
+
+**Step 1 – decoder `DEC(G, k)`.** Procedure, on `k` wires `b_0..b_{k−1}` (LSB first) carrying a value
+`v ∈ [0, G)`, with `2^(k−1) < G ≤ 2^k`; it outputs literals `e_0, …, e_{G−1}`:
+
+    DEC(G, k):
+      if k = 1:                     (then G = 2)
+          return e_0 = ¬b_0, e_1 = b_0                       (literals, no gate)
+      k1 = ⌊k/2⌋, k2 = k − k1, H = ⌈G / 2^k1⌉
+      A = DEC(H, k2) on b_{k1}..b_{k−1}                       (high part)
+      B = DEC(2^k1, k1) on b_0..b_{k1−1}                      (low part, full range)
+      for v = 0..G−1, with v = Hv·2^k1 + Lv:
+          if H = 2 and Lv ≥ G − 2^k1:          e_v = B_{Lv}          (case F1, no gate)
+          elif Hv = H − 1 and G − (H−1)·2^k1 = 1: e_v = A_{Hv}       (case F2, no gate)
+          else:                                e_v = A_{Hv} ∧ B_{Lv} (one AND gate)
+
+**Lemma 1 (range).** In `DEC(G, k)` with `k ≥ 2`: `2^(k2−1) < H ≤ 2^k2`; and for `v ∈ [0, G)` the high part
+`⌊v/2^k1⌋` lies in `[0, H)` and the low part takes every value of `[0, 2^k1)`.
+*Proof.* `G ≤ 2^k` gives `H ≤ 2^(k−k1) = 2^k2`. `G > 2^(k−1) = 2^(k1+k2−1)` gives `G/2^k1 > 2^(k2−1)`, and
+`2^(k2−1)` is an integer, so `H = ⌈G/2^k1⌉ > 2^(k2−1)`. The high part of `v < G` is `≤ ⌊(G−1)/2^k1⌋ = H − 1`. Since
+`k2 ≥ 1`, `H ≥ 2`, so `G > 2^k1` and every low value occurs with high part 0. ∎
+
+**Lemma 2 (decoder).** For every `v ∈ [0, G)` on the wires, `e_u = [v = u]` for every `u ∈ [0, G)`.
+*Proof.* Induction on `k`. For `k = 1`, `G = 2` and `e_0 = ¬b_0 = [v = 0]`, `e_1 = b_0 = [v = 1]`. For `k ≥ 2`, by
+Lemma 1 and induction, `A_{H'} = [hi(v) = H']` for every `H' < H` and `B_{L'} = [lo(v) = L']` for every
+`L' < 2^k1`. Fix `u = Hu·2^k1 + Lu < G`. Generic case: `e_u = A_{Hu} ∧ B_{Lu} = [hi(v) = Hu ∧ lo(v) = Lu] = [v = u]`.
+Case F1 (`H = 2`, `Lu ≥ G − 2^k1`): any `v < G` with `lo(v) = Lu` has `hi(v) = 0` (since `2^k1 + Lu ≥ G`), and
+`Hu = 0` too, so `B_{Lu} = [lo(v) = Lu] = [v = u]`. Case F2 (`Hu = H − 1` and the last high value admits exactly
+one `v < G`, namely `(H−1)·2^k1`, so `Lu = 0`): `A_{H−1} = [hi(v) = H − 1] = [v = (H−1)·2^k1] = [v = u]`. ∎
+
+**Count of `DEC`.** It has `dec(G, k)` gates: the `k = 1` case builds none; for `k ≥ 2` the loop builds one AND per
+`v` outside F1 and F2. F1 covers the `Lv ∈ [G − 2^k1, 2^k1)` with `Hv = 0` when `H = 2`, i.e. `2^(k1+1) − G` values
+(`≥ 0` because `G ≤ 2^(k1+1)` when `H = 2`); F2 covers exactly one value when `G − (H−1)·2^k1 = 1`; the two cases
+are disjoint (F1 has `Hv = 0`, F2 has `Hv = H − 1 ≥ 1`). The AND gates have pairwise distinct input pairs (distinct
+`(Hv, Lv)`), and `A`, `B` are disjoint sub-circuits on disjoint input wires (the same procedure applied to
+different wires), so nothing merges. Adding the recursive parts gives the formula for `dec(G, k)` of section 0.
+Every output of `A` and of `B` is used by the loop: `B_{L'}` by `v = L'` (high part 0, Lemma 1), and `A_{H'}` by
+`v = H'·2^k1` if `H' < H − 1` or `H' = H − 1` with F2, and otherwise (`H' = H − 1`, no F2) by `v = (H−1)·2^k1`,
+which is not in F1 when `H > 2`, and when `H = 2` is not in F1 because `Lv = 0 < G − 2^k1`. So no built gate is
+dead.
+
+**Step 2 – AND-OR layer.** `e = DEC(G, k)` on `hi`. For each `j ∈ [0, 2^l)`:
+- if `|H_j| = 1` (which happens iff `G = 2` and `j ≥ N − 2^l`): `y_j = x_{0,j}` (no gate);
+- otherwise `y_j = (x_{h_1,j} ∧ e_{h_1}) ∨ … ∨ (x_{h_c,j} ∧ e_{h_c})` over `H_j = {h_1 < … < h_c}` (`c = |H_j|`),
+  as `c` AND gates and a chain of `c − 1` OR gates.
+
+Gates: `Σ_j (|H_j| − 1) = N − 2^l` ORs (since `Σ_j |H_j| = N`), and `N − f` ANDs, where `f = #{j : |H_j| = 1} =
+[G = 2]·(2^(l+1) − N)` (when `G = 2`, `s = N − 2^l` and `j ∈ [s, 2^l)`). The AND input pairs `(x_t, e_h)` are distinct
+and distinct from all decoder pairs (decoder gates take only index-derived wires), and OR gates take gate outputs, so
+nothing merges. **Claim:** for a valid index `i < N` with `lo(i) = j`, `y_j = x_i`. Indeed `hi(i) ∈ H_j` and by Lemma
+2 exactly the term `h = hi(i)` has `e_h = 1`, so the OR equals `x_{hi(i), j} = x_i`; and if `|H_j| = 1`, then
+`hi(i) = 0` and `y_j = x_{0,j} = x_i`.
+
+**Step 3 – multiplexer tree on `lo`.** Level 0 is `(y_0, …, y_{2^l − 1})`. For `b = 0, …, l−1`, level `b+1` is
+`MUX(i_b, u_{2a}, u_{2a+1})` for consecutive pairs of level `b`, where `MUX(s, a, c) = a ⊕ (s ∧ (a ⊕ c))` (3 gates;
+it outputs `c` if `s = 1` and `a` otherwise). Level `l` is one wire, the output. Gates: `3·(2^l − 1)`; the inputs of
+distinct MUX gates differ (they involve distinct level wires), so nothing merges. Every index value
+`lo ∈ [0, 2^l)` occurs with `hi = 0` (valid since `2^l < N`), and by the standard argument the tree outputs
+`y_{lo}`.
+
+**Lemma 3 (selector).** For every `x ∈ {0,1}^N` and every `i ∈ [0, N)`, `SEL(N, l)` outputs `x_i`, and it has exactly
+`G_SEL(N, l)` gates.
+*Proof.* Output: Step 3 outputs `y_{lo(i)}`, which equals `x_i` by the Claim of Step 2. Count: Steps 1–3 contribute
+`dec(G, ℓ − l)`, `(N − f) + (N − 2^l)` and `3(2^l − 1)` gates, with no merging between steps (the three steps' gates
+have different kinds of inputs: index-only, data-and-decoder, and level wires plus `i_0..i_{l−1}`). Every gate feeds the
+output: MUX gates by construction, every `y_j` is a tree leaf, every AND of Step 2 feeds its `y_j`, every `e_h`
+(`h < G`) is used by Step 2 (`x_{h,0}` exists for every `h < G` and `|H_0| = G ≥ 2`), and decoder internals are live
+by the "no dead gate" argument above. ∎
+
+`costs.py` (`build_sel`) builds exactly this circuit and `sel_count`/`dec_count` evaluate the closed forms; the
+small-case test (section 6) checks that the built circuit has exactly `sel_count(N, l)` gates and computes `x_i`.
+
+### I.5 No padding (rules §5, kinds 1–5)
+
+1. **Stored bits.** Every stored position `t < h_j` of `DS_j` is an answer output wire on every execution, so
+   `U_j = S_j`; there are no headers, copies or alignment gaps.
+2. **Message bits.** Queries are empty. Answer bit `t` of `a_1` is `x_t`, and answer bit `t` of `a_2` is
+   `x_{h_1+t}`; each is the client's output when `i` is that position (for the database with only that bit set,
+   changing it flips the output), so no answer bit is ignored on every execution. Two different answer bits are
+   different database bits, so no answer bit equals another on every execution.
+3. **Removable gates and reads.** The servers have no gates. Each read node feeds answer outputs whose bits are used
+   (item 2), so no read is removable. Selector: (i) no dead gate and no NOT gate (§4.3); (ii) no gate is constant or
+   equal to one of its inputs (or its negation) on all valid executions: a decoder AND `A_H ∧ B_L` built outside F1/F2
+   differs from `B_L` because `L` occurs with at least two high values, and from `A_H` because high value `H` occurs
+   with at least two low values (F1/F2 are exactly the cases where one of these fails, and there no gate is built);
+   an AND `x_t ∧ e_h` of Step 2 is observed exactly when `lo = j`, where `e_h` is not constant (since `|H_j| ≥ 2`) and
+   `x_t` is a free data bit; an OR of the chain is observed when `lo = j` and either side can be the only true term;
+   MUX gates select between two different free leaves on executions where the select bit varies. (iii) The
+   exact single-gate output-level scan with replacements `{0, 1, a, ¬a, b, ¬b}` over **all** valid executions (every
+   `i < N` and every database `x ∈ {0,1}^N`) is run inside `small_case_test()` for all 22 admissible `(N, l)` with
+   `3 ≤ N ≤ 12`, and finds no removable gate. The challenge's own `checkers/odc_scan.py` (`scan_circuit_odc`, with
+   the index and data wires as the scanned inputs) also reports zero removable gates on all 25 admissible `(N, l)` with
+   `N ≤ 13` exhaustively, and on 293 further instances (`14 ≤ N ≤ 69` and `N ∈ {129, 200, 257, 300}`, every admissible
+   `l`) over every index and `2N + 26` databases (zero, all-ones, every unit vector, 24 random) – a sampled
+   scan can only produce false positives, never false negatives, and it produced none.
+4. **Static duplicate reads.** The `R_j` read addresses are distinct constants.
+5. **Error-only subcircuits.** None; both errors are exactly zero.
+
+### I.6 Cost script and small-case test (rules §8.5)
+
+`costs.py` (standard library, exact integers) contains:
+
+- `dec_count(G, k)` and `sel_count(N, l)`: the closed forms of section 0; `best_l(N)`: the smallest `l` minimising
+  `sel_count(N, l)` over `1 ≤ l ≤ ℓ − 1` with `2^l < N`;
+- `split_point(N)`: the per-server quantities of section I.0 for `SPLIT(N, best_l(N))`; `all_native_points()` lists
+  the three points of the table above together with the Part II instances;
+- `build_dec`, `build_sel`: the gate-level construction of §4.3 (the same code for every `(N, l)`; the gate
+  builder absorbs input negations into truth tables, merges identical gates, and asserts that no gate is degenerate);
+- `split_small_case_test()`: for **every** `N ∈ [3, 80]` and **every** admissible `l` (354 instances), it builds `SEL(N, l)`,
+  asserts that its gate count equals `sel_count(N, l)` and that every node feeds the output, and evaluates it on
+  **every** index `i < N` against `x_i`: on **all** `2^N` databases for `N ≤ 12`, and otherwise on `2N + 66`
+  databases (zero, all-ones, each unit vector and its complement, 64 seeded random ones; the exhaustive range
+  `N ≤ 12` already contains every branch of the construction, see below). It also runs the single-gate ODC scan of
+  §5 item 3 for all `N ≤ 12`, and checks the gate count against `sel_count` on 20 further built instances with
+  `N ∈ {1000, 4097, 5000, 65537, 100000}` (374 instances in total). Runtime about 3 s.
+
+Branch coverage: the three listed constructions use these decoder branches:
+- `k = 1`: 32, 32 and 31 times;
+- generic AND;
+- cases F1 and F2, once each, for `N = 6,186,020,913,608,458,240` only.
+
+The Step-2 branch `|H_j| = 1` is not used (`G > 2`). The exhaustive small cases exercise all of these many times.
+
+### I.7 Relation to published work
+
+Downloading the whole database is the folklore trivial PIR scheme (Chor, Goldreich, Kushilevitz, Sudan 1995 discuss
+it as the baseline; rules §4.2 mentions it). Splitting it across two servers, each holding half, is the
+folklore observation that with two non-colluding servers that store different structures, each server can hold one
+half and the scheme stays perfectly private (no query at all). It meets the storage floor `S_1 + S_2 = n` of rules
+§4.3, and with `S_j = n/2` the single-server lower bound for perfect privacy forces each server to communicate and
+read essentially all of its half, so `W`, `S`, `C` and `P` are all at the floor `n/2`. The selector is the classical
+`2N + o(N)` multiplexer construction (decode the high address bits, AND-OR per low address value, then a small
+multiplexer tree; cf. the `2N` upper/lower bounds for the storage-access function, Klein–Paterson 1980, Paul 1977),
+made exact and range-aware for `N` that is not a power of two (cases F1/F2 and `|H_j| = 1`) so that no gate is
+redundant on valid indices. What is new here: the exact circuit, its exact count `G_SEL`, and the point. No other
+mathematical claim is made.
+
+
+## Part II. Finite differences (the challenge starter's theorem, with (11, 5) added)
 
 Notation. `w = 32768` (one block). `C(a, b)` is a binomial coefficient, zero when `b < 0` or `b > a`.
 `V(m, r) = Σ_{s=0..r} C(m, s)`. `[m] = {0, …, m−1}`. For `U ⊆ [m]`, `1_U ∈ {0,1}^m` is its indicator vector and
 `int(x) = Σ_p x_p 2^p`. All arithmetic on bits is over F₂; ⊕ is XOR.
 
-## 0. The theorem
+### II.0 The theorem
 
 **Theorem.** Let `m` and `D` be integers with `D` odd, `3 ≤ D ≤ m/2`, and put `r = (D−1)/2`. There is a
 two-server PIR scheme for databases of `n0 = w·C(m, D)` bits, with perfect correctness and perfect one-server
@@ -43,7 +314,7 @@ Hence the scored costs are
 
 with error bounds ε_c = ε_p = 0 (perfect).
 
-## 1. The scheme
+### II.1 The scheme
 
 **Index.** The index `i ∈ [n0]` arrives as `⌈log₂ n0⌉` binary wires. Its low 15 bits are the copy number
 `c = i mod w`, and the remaining bits are the rank `s = ⌊i / w⌋ ∈ [C(m, D)]`. Because `w = 2^15`, both are wiring.
@@ -68,7 +339,7 @@ order, `w·V(m, r)` bits.
 **Reconstruction.** For every listed `E`, the client forms the predicate `π_E = [E ⊆ S]`. It XORs, bitwise over the
 `w` positions, all blocks (from both servers) whose `E` has `π_E = 1`, and outputs bit `c` of the result.
 
-## 2. Correctness
+### II.2 Correctness
 
 Fix the database, the index (so `c` and `S`, `|S| = D`) and `z`.
 
@@ -88,19 +359,19 @@ of `|U| ≤ r` and `|U| ≥ r + 1`. Different `E` on the same server give differ
 
 Bit `c` of the XOR is therefore `a^c_S = x_i`, for every database, index and coin string: correctness is perfect.
 
-## 3. Privacy
+### II.3 Privacy
 
 Server `j`'s view is its structure `DS_j`, which is a fixed function of the database, and the query `q_j`. The
 blocks it reads and the answer it sends are deterministic functions of these two, and servers use no coins.
 `q_1 = z` is uniform on `{0,1}^m`, and for every fixed `v`, `q_2 = z ⊕ v` is uniform too. So for every database
 and every two indices, each server's complete view has exactly the same distribution: privacy is perfect.
 
-## 4. Circuits and exact gate counts
+### II.4 Circuits and exact gate counts
 
 A gate is any function of at most two input bits (cost 1); wires, fan-out and constants are free (rules §3).
 Every circuit below folds constants, removes unreachable gates, and uses one uniform structural construction across all `(m, D)` (no size-capped pruning). Section 4.3 states plainly which `(m, D)` have been exhaustively verified to contain zero single-gate restricted-ODC removable gates (`{0, 1, a, ¬a, b, ¬b}` and absorbable `NOT`s) and which larger instances are covered by construction plus witness-targeted sampling.
 
-### 4.1 Preprocessing: `G_P,j = w·Z(m, D)`
+#### II.4.1 Preprocessing: `G_P,j = w·Z(m, D)`
 
 Per copy, start from `F(y) = a_y` when `|y| = D` (an input wire) and `F(y) = 0` otherwise (a constant). For
 `p = 0, …, m−1` in turn, and every `y` with `y_p = 1`, replace `F(y)` by `F(y) ⊕ F(y ⊕ e_p)`. This is the subset
@@ -116,7 +387,7 @@ lie inside `y` below `p`. So `F(y)` is non-constant iff, with `t = |y ∩ {p, �
 `w` copies are independent, giving `w·Z(m, D)`. Every output is written to the structure (`S_j` bits), and every
 block can be read (any `y` is a possible `q_j ⊕ 1_E`), so no stored bit is padding.
 
-### 4.2 Answer: `G_A,j = m`, `R_j = B_j = V(m, r)`, `U_j = w·V(m, r)`
+#### II.4.2 Answer: `G_A,j = m`, `R_j = B_j = V(m, r)`, `U_j = w·V(m, r)`
 
 The read for `E` uses the address `int(q_j ⊕ 1_E)`, whose bits are `q_{j,p}` for `p ∉ E` and `¬q_{j,p}` for
 `p ∈ E`, with constant base 0. The circuit computes `¬q_{j,p}` once for each `p` and reuses it, so it uses `m` NOT
@@ -124,7 +395,7 @@ gates; every coordinate lies in some `E` because `r ≥ 1`. There are `V(m, r)` 
 distinct for every `q_j`, giving `B_j = V(m, r)`. Every bit of every block read is an answer output, giving
 `U_j = w·V(m, r)`. The answer is the concatenation of the read outputs, which is wiring.
 
-### 4.3 Query: `G_Q = Q(m, D)`
+#### II.4.3 Query: `G_Q = Q(m, D)`
 
 The circuit takes the rank `s` (`b = ⌈log₂ C(m, D)⌉` wires) and outputs `v = 1_S` and `q_2 = z ⊕ v`.
 
@@ -287,7 +558,7 @@ The construction is deterministic, so `Q` is a fixed integer for each `(m, D)`; 
   `(p, t, j)`-targeted sampling found `0` candidate removable gates and `0` absorbable NOTs. No all-`(m, D)` analytic
   proof is claimed that rules out an isolated multi-step arithmetic coincidence at arbitrary unverified sizes.
 
-**Exact `Q(m, D)` values for the 31 listed points:**
+**Exact `Q(m, D)` values for the 32 listed points** (`Q(11, 5) = 311` is the added instance):
 
 | `(m, D)` | `Q(m, D)` | `(m, D)` | `Q(m, D)` | `(m, D)` | `Q(m, D)` | `(m, D)` | `Q(m, D)` |
 |---|---:|---|---:|---|---:|---|---:|
@@ -298,7 +569,7 @@ The construction is deterministic, so `Q` is a fixed integer for each `(m, D)`; 
 | (45, 19) | 21,703 | (46, 13) | 17,295 | (51, 15) | 24,725 | (52, 23) | 33,922 |
 | (53, 17) | 30,430 | (53, 23) | 35,806 | (56, 17) | 34,445 | (56, 25) | 42,492 |
 | (60, 19) | 44,373 | (61, 27) | 55,311 | (64, 21) | 55,917 | (65, 29) | 67,348 |
-| (66, 21) | 59,931 | (70, 23) | 73,455 | (74, 25) | 89,085 |  |  |
+| (66, 21) | 59,931 | (70, 23) | 73,455 | (74, 25) | 89,085 | (11, 5) | 311 |
 
 **Exhaustive small-case, invariant, and branch-coverage test (rules §8.5).** `costs.small_case_test()`
 exhaustively verifies all **10** cases in `SMALL_CASES` on **every** valid rank `s ∈ [0, C(m, D))` and **every**
@@ -328,8 +599,12 @@ and every valid rank `s ∈ [0, C(m, D))` (covering `(6, 3, 3)` within the exhau
     **2,781** distinct instructions executed by `SMALL_CASES` vs. **2,647** executed by all 31 listed `PARAMS`
     (**0** missing instructions); during full `build_query`, **2,945** distinct instructions executed by
     `SMALL_CASES` vs. **2,811** executed by all 31 listed `PARAMS` (**0** missing instructions).
+  - *The added instance `(11, 5)`* is itself one of the 10 exhaustive `SMALL_CASES`. Its query circuit is verified on
+    every rank and every mask, and it is among the 83 parameter pairs exhaustively verified to contain zero
+    removable gates (§4.3). It adds no construction path. The instruction counts quoted above are the starter's
+    measurements for its 31 points.
 - *Executable subset assertion:* `costs.branch_coverage_report(SMALL_CASES, PARAMS)` — invoked and asserted inside
-  `costs.small_case_test()` — verifies mechanically that the set of rule-level tags fired by all 31 listed
+  `costs.small_case_test()` — verifies mechanically that the set of rule-level tags fired by all 32 listed
   `PARAMS` is a subset of the set fired by the 10 exhaustive `SMALL_CASES` alone (`missing == []`).
 
 | Exhaustive `(m, D)` | `C(m, D)` | Masks `2^m` | Output checks | New construction branches covered |
@@ -343,26 +618,26 @@ and every valid rank `s ∈ [0, C(m, D))` (covering `(6, 3, 3)` within the exhau
 
 **Per-branch coverage report (`costs.branch_coverage_report()`, asserted inside `small_case_test()`):**
 
-| Construction branch | Exhaustive firings (`SMALL_CASES`) | Listed `PARAMS` firings (31 pts) | Exhaustive `(m, D)` cases firing it |
+| Construction branch | Exhaustive firings (`SMALL_CASES`) | Listed `PARAMS` firings (32 pts) | Exhaustive `(m, D)` cases firing it |
 |---|---:|---:|---|
 | `block_hull_collapse` | 8 | 12,651 | `(15,3)`×8 |
-| `carry_kb0` | 523 | 166,971 | `(6,3)`×8, `(7,3)`×16, `(8,3)`×22, … (all 10) |
-| `carry_kb1` | 536 | 155,482 | `(6,3)`×15, `(7,3)`×22, `(8,3)`×29, … (all 10) |
-| `const_zero` | 38 | 485 | `(6,3)`×3, `(7,3)`×3, `(8,3)`×3, … (all 10) |
+| `carry_kb0` | 523 | 167,039 | `(6,3)`×8, `(7,3)`×16, `(8,3)`×22, … (all 10) |
+| `carry_kb1` | 536 | 155,553 | `(6,3)`×15, `(7,3)`×22, `(8,3)`×29, … (all 10) |
+| `const_zero` | 38 | 490 | `(6,3)`×3, `(7,3)`×3, `(8,3)`×3, … (all 10) |
 | `iv_hull_collapse` | 1 | 188 | `(15,3)`×1 |
-| `rule1_skip_t1` | 63 | 891 | `(6,3)`×3, `(7,3)`×4, `(8,3)`×5, … (all 10) |
-| `rule2_trim_rem_w` | 176 | 14,526 | `(6,3)`×6, `(7,3)`×8, `(8,3)`×10, … (all 10) |
-| `rule3_cap_prefix_skip` | 18 | 2,637 | `(8,3)`×1, `(9,3)`×1, `(10,3)`×1, … (8 cases) |
+| `rule1_skip_t1` | 63 | 897 | `(6,3)`×3, `(7,3)`×4, `(8,3)`×5, … (all 10) |
+| `rule2_trim_rem_w` | 176 | 14,550 | `(6,3)`×6, `(7,3)`×8, `(8,3)`×10, … (all 10) |
+| `rule3_cap_prefix_skip` | 18 | 2,638 | `(8,3)`×1, `(9,3)`×1, `(10,3)`×1, … (8 cases) |
 | `rule3_only_msb_ge` | 1 | 0 | `(6,3)`×1 |
-| `rule4_normal_kb0` | 346 | 153,813 | `(6,3)`×5, `(7,3)`×8, `(8,3)`×11, … (all 10) |
-| `rule4_normal_kb1` | 335 | 143,015 | `(6,3)`×7, `(7,3)`×11, `(8,3)`×16, … (all 10) |
-| `rule4b_1step_kb0` | 13 | 969 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
-| `rule4b_1step_kb1` | 15 | 1,071 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
+| `rule4_normal_kb0` | 346 | 153,864 | `(6,3)`×5, `(7,3)`×8, `(8,3)`×11, … (all 10) |
+| `rule4_normal_kb1` | 335 | 143,062 | `(6,3)`×7, `(7,3)`×11, `(8,3)`×16, … (all 10) |
+| `rule4b_1step_kb0` | 13 | 971 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
+| `rule4b_1step_kb1` | 15 | 1,073 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
 | `rule4b_multistep_kb1` | 2 | 520 | `(14,7)`×2 |
 | `rule4b_pend_skip` | 4 | 3,339 | `(14,7)`×4 |
-| `rule5_guarded` | 222 | 15,385 | `(6,3)`×7, `(7,3)`×10, `(8,3)`×13, … (all 10) |
-| `rule5_t1_dom` | 12 | 0 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (6 cases) |
-| `rule5_unguarded` | 17 | 32 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (all 10) |
+| `rule5_guarded` | 222 | 15,413 | `(6,3)`×7, `(7,3)`×10, `(8,3)`×13, … (all 10) |
+| `rule5_t1_dom` | 12 | 2 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (6 cases) |
+| `rule5_unguarded` | 17 | 34 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (all 10) |
 | `rule5b_final_p1` | 2 | 0 | `(6,3)`×1, `(7,3)`×1 |
 | `rule5b_skip_or_above` | 1 | 0 | `(7,3)`×1 |
 | `rule5b_stay1` | 2 | 0 | `(6,3)`×1, `(7,3)`×1 |
@@ -372,7 +647,7 @@ including all six `10^9`/`10^{16}`/`10^{24}` launch points; 205 to 239 deduplica
 per case, +143,832 output-wire checks → 2,058,814,168 total in ~8–11 s); **no** §8.5 branch coverage is claimed
 from `REGIME_CASES`.
 
-### 4.4 Reconstruction: `G_R`
+#### II.4.4 Reconstruction: `G_R`
 
 - **Predicates.** `π_∅ = 1`, and `π_{{p}} = v_p` is a wire. For `|E| ≥ 2`, `π_E = π_{E \ {max E}} ∧ v_{max E}`
   is one AND: `Σ_{s=2..r} C(m, s)` gates.
@@ -384,7 +659,7 @@ from `REGIME_CASES`.
 
 No gate here has a constant input, and all input pairs differ, so the total is exact.
 
-## 5. The cost theorem
+### II.5 The cost theorem
 
 Collecting §4, each server has `S_j = w·2^m`, `R_j = B_j = V(m, r)`, `U_j = w·V(m, r)`, `G_A,j = m`,
 `G_P,j = w·Z(m, D)`, `C_q,j = m` and `C_a,j = w·V(m, r)`. The client has `G_Q = Q(m, D)` and `G_R` as in §4.4. Both
@@ -395,21 +670,23 @@ servers are identical, so each maximum in the scored costs is that server's valu
 with perfect correctness and perfect privacy. These are exact values, not bounds, for the circuits described.
 `costs.py` evaluates exactly these expressions (`point(m, D)`).
 
-## 6. Native points
+### II.6 Native points
 
-`costs.py` declares 31 instances `(m, D)`. For each grid size `10^9, …, 10^24`, they include the instance whose
-padded or copied form (applied by the board, rules §5) has the fewest `W` within `S ≤ 16n`, and the one with the
-fewest `W` within the storage cap:
+`costs.py` declares 32 instances `(m, D)`: the starter's 31 and `(11, 5)`, which is used in the nominated direct
+sums of Part III. For each grid size `10^9, …, 10^24`, the starter's 31 include the instance whose
+padded or copied form (applied by the board, rules §5) had the fewest `W` within `S ≤ 16n`, and the one with the
+fewest `W` within the storage cap, in the starter's parameter search. That selection is descriptive only and not
+part of the theorem:
 
     (16,5) (20,7) (23,5) (23,9) (27,11) (29,5) (29,7) (32,13) (33,9) (35,15) (36,9) (36,15) (40,17)
     (41,11) (41,17) (43,13) (45,19) (46,13) (51,15) (52,23) (53,17) (53,23) (56,17) (56,25) (60,19)
-    (61,27) (64,21) (65,29) (66,21) (70,23) (74,25)
+    (61,27) (64,21) (65,29) (66,21) (70,23) (74,25)   and the added (11,5)
 
 For example, `(18, 7)` is not listed, but `(16, 5)` at `n0 = w·4368 ≈ 1.43·10^8` copied seven times gives the
 fewest `W` within `16n` at `10^9`. `(74, 25)` at `n0 ≈ 1.15·10^24` gives the fewest `W` within the cap at `10^24`:
-`W = 883,749,491,515,588,682`. No direct sums are nominated.
+`W = 883,749,491,515,588,682`. The direct sums nominated at `n = 10^19` are listed in Part III.
 
-## 7. Relation to published work
+### II.7 Relation to published work
 
 - **Source.** The protocol is Henzinger and Ragavan, *Two-Server Private Information Retrieval in Sublinear Time and
   Quasilinear Space* (EUROCRYPT 2026; ePrint 2025/2008): Construction 3.1 / Fig. 3 with Theorem 3.8 for odd `D`,
@@ -419,3 +696,36 @@ fewest `W` within `16n` at `10^9`. `(74, 25)` at `n0 ≈ 1.15·10^24` gives the 
 - **Known improvements, deliberately not claimed.** A cheaper client (about 25% fewer reconstruction gates in the
   project's cube lane), shared heterogeneous Hasse tables (the wy lane, 21–24% fewer `W` within `16n` from `10^12`),
   and answering with a basis of the ball values. These are left to solvers.
+
+
+## Part III. Nominated direct sums at n = 10^19 (rules §5.3)
+
+Each sum is `(X, a, Y, b) = ((11, 5), a, SPLIT(N_Y), 1)`. `X` is the finite-difference instance `(11, 5)` of
+Part II, used in `a` copies placed first. `Y` is the split-download point of Part I with `N_Y = 10^19 − a·n_X`, so
+`a·n_X + N_Y = 10^19` exactly.
+
+`X = (11, 5)` has, per server:
+- `n_X = w·C(11, 5) = 15,138,816` and `S = w·2^11 = 67,108,864`;
+- `R = B = V(11, 2) = 67` and `U = C_a = w·67 = 2,195,456`;
+- `G_A = 11`, `G_P = w·Z(11, 5) = w·5,120 = 167,772,160` and `C_q = 11`;
+- `G_Q = Q(11, 5) = 311` and `G_R = 8,781,876`;
+- perfect correctness and privacy.
+
+Both parts are perfect, so the privacy errors add to `0`. The direct-sum quantities are those of rules §5.3:
+- `S_j = a·S_X + S_Y,j`, where `S_X` is already a multiple of `w`;
+- `R_j = a·67 + N_Y/(2w)`;
+- `G_A,j = 11a`;
+- `G_P,j = a·167,772,160`;
+- `C_q,j = 11` and `C_a,j = a·2,195,456 + N_Y/2`;
+- `L = G_Q,X + 0 + D(n, n_X) + E(n, a·n_X) + D(n, N_Y) + Sel(X, a) + G_R,Y + 3`.
+
+| Budget | `a` | `N_Y` | W | S | C | L | P |
+|---|---|---|---|---|---|---|---|
+| `1.1n` | `100,773,510,594` | `8,474,408,365,443,383,296` | `4,458,449,099,704,969,046` | `10,999,999,999,976,996,864` | `4,458,447,991,196,352,523` | `17,833,797,515,569,792,479` | `27,906,989,543,115,259,904` |
+| `2n` | `251,933,776,485` | `6,186,020,913,608,458,240` | `3,646,122,749,262,422,615` | `19,999,999,999,942,492,160` | `3,646,119,977,990,881,291` | `14,584,493,775,496,901,788` | `62,267,473,857,788,149,760` |
+| `4n` | `587,845,478,467` | `1,100,715,465,056,124,928` | `1,840,953,081,601,571,553` | `39,999,999,999,984,893,952` | `1,840,946,615,301,308,427` | `7,363,818,795,830,631,889` | `138,624,105,668,626,972,672` |
+
+Each `S` is at most its budget: `S ≤ 1.1n`, `≤ 2n` and `≤ 4n` respectively, checked with exact integers.
+`costs.py` lists the three nominations (`NOMINATIONS`, `nominations()`) and prints them in its `size` output.
+The protected checker `depir_point` reproduces each row exactly from the two native points (conversion
+`direct_sum`).
