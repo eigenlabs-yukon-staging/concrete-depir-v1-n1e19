@@ -3,7 +3,48 @@
 > Written against `rules.md` revision 6.4, sections 2 to 8. The
 > scheme is Henzinger–Ragavan's two-server finite-difference construction with odd degree, one 4 KiB record per
 > evaluation point. Every cost below is exact for the circuits described. `costs.py` evaluates the cost theorem
-> (§5) and lists the 31 native points (§6).
+> (§5) and lists 32 native points (§6): the starter's 31 plus `(52, 19)`.
+
+## Headline point of this submission (S ≤ 64n budget at n = 10^19)
+
+This submission re-presents the challenge starter's finite-difference theorem unchanged, with one change: the
+instance `(m, D) = (52, 19)` is added to the listed native points (`PARAMS` in `costs.py`, now 32 instances).
+Nothing else in the theorem, the proof (sections 0–7 below) or the circuit-building code changes. `(52, 19)` is
+inside the theorem's range: `D = 19` is odd and `3 ≤ 19 ≤ 52/2`. The **declared headline candidate** is four copies
+of `(52, 19)` (rules §5.2):
+- `n0 = w·C(52, 19) = 2,502,176,949,596,979,200`, so `k = ⌈10^19 / n0⌉ = 4`.
+- Among all single instances, copies and two-part direct sums of this theorem, it has the fewest `W` within the
+  storage budget `S ≤ 64n`.
+
+With `r = 9`, `V(52, 9) = 4,588,649,794` and `Q(52, 19) = 31,502`, the theorem gives per server (both servers
+identical):
+
+| Quantity | Native `(52, 19)` | 4 copies (rules §5.2) |
+|---|---|---|
+| `S_j = w·2^52` | 147,573,952,589,676,412,928 | 590,295,810,358,705,651,712 |
+| `R_j = B_j = V(52, 9)` | 4,588,649,794 | 18,354,599,176 |
+| `U_j = w·V(52, 9)` | 150,360,876,449,792 | 601,443,505,799,168 |
+| `G_A,j = m` | 52 | 208 |
+| `G_P,j = w·Z(52, 19)` | 2,705,215,741,501,642,276,864 | 10,820,862,966,006,569,107,456 |
+| `C_q,j`, `C_a,j` | 52, 150,360,876,449,792 | 52, 601,443,505,799,168 |
+
+The client has `G_Q = 31,502` and `G_R = 601,448,094,448,906` (§4.4 formula). The copies conversion charges
+`L = G_Q + D(10^19, n0) + Sel(X, 4)`. Hence at `n = 10^19`:
+
+    W = 601,443,505,799,376    S = 590,295,810,358,705,651,712 (≈ 59.03 n)    C = 601,443,505,799,220
+    L = 2,405,792,377,827,534  P = 11,411,158,776,365,274,759,168
+
+Status of the added instance:
+- `Q(52, 19)` is a procedure-defined count built by the same `build_query` code as every other instance.
+- `small_case_test()` still passes. Its asserted rule-level branch tags for the 32 `PARAMS` are a subset of those
+  fired by the exhaustive `SMALL_CASES`, and so is its line coverage (see §4.3).
+- Like every instance with `C(m, D) > 3.5·10^8`, its ODC irredundancy rests on the uniform structural construction
+  (§4.3).
+
+Attribution: the theorem, proof and cost script are the challenge starter's, an exact-circuit version of
+Henzinger–Ragavan (EUROCRYPT 2026, §7). This submission contributes only the added instance and the choice of
+headline point for the `64n` storage budget.
+
 
 Notation. `w = 32768` (one block). `C(a, b)` is a binomial coefficient, zero when `b < 0` or `b > a`.
 `V(m, r) = Σ_{s=0..r} C(m, s)`. `[m] = {0, …, m−1}`. For `U ⊆ [m]`, `1_U ∈ {0,1}^m` is its indicator vector and
@@ -287,7 +328,7 @@ The construction is deterministic, so `Q` is a fixed integer for each `(m, D)`; 
   `(p, t, j)`-targeted sampling found `0` candidate removable gates and `0` absorbable NOTs. No all-`(m, D)` analytic
   proof is claimed that rules out an isolated multi-step arithmetic coincidence at arbitrary unverified sizes.
 
-**Exact `Q(m, D)` values for the 31 listed points:**
+**Exact `Q(m, D)` values for the 32 listed points** (`Q(52, 19) = 31,502` is the added instance):
 
 | `(m, D)` | `Q(m, D)` | `(m, D)` | `Q(m, D)` | `(m, D)` | `Q(m, D)` | `(m, D)` | `Q(m, D)` |
 |---|---:|---|---:|---|---:|---|---:|
@@ -298,7 +339,7 @@ The construction is deterministic, so `Q` is a fixed integer for each `(m, D)`; 
 | (45, 19) | 21,703 | (46, 13) | 17,295 | (51, 15) | 24,725 | (52, 23) | 33,922 |
 | (53, 17) | 30,430 | (53, 23) | 35,806 | (56, 17) | 34,445 | (56, 25) | 42,492 |
 | (60, 19) | 44,373 | (61, 27) | 55,311 | (64, 21) | 55,917 | (65, 29) | 67,348 |
-| (66, 21) | 59,931 | (70, 23) | 73,455 | (74, 25) | 89,085 |  |  |
+| (66, 21) | 59,931 | (70, 23) | 73,455 | (74, 25) | 89,085 | (52, 19) | 31,502 |
 
 **Exhaustive small-case, invariant, and branch-coverage test (rules §8.5).** `costs.small_case_test()`
 exhaustively verifies all **10** cases in `SMALL_CASES` on **every** valid rank `s ∈ [0, C(m, D))` and **every**
@@ -328,8 +369,12 @@ and every valid rank `s ∈ [0, C(m, D))` (covering `(6, 3, 3)` within the exhau
     **2,781** distinct instructions executed by `SMALL_CASES` vs. **2,647** executed by all 31 listed `PARAMS`
     (**0** missing instructions); during full `build_query`, **2,945** distinct instructions executed by
     `SMALL_CASES` vs. **2,811** executed by all 31 listed `PARAMS` (**0** missing instructions).
+  - *Re-verification with the added 32nd instance `(52, 19)`:* the line set executed (`sys.settrace` line events over
+    every `costs.py` function) during `build_query` for all 32 listed `PARAMS` (307 lines) is a subset of the set
+    executed by the 10 exhaustive `SMALL_CASES` (322 lines): **0** missing lines. The instruction counts quoted
+    above are the starter's measurements for its 31 points.
 - *Executable subset assertion:* `costs.branch_coverage_report(SMALL_CASES, PARAMS)` — invoked and asserted inside
-  `costs.small_case_test()` — verifies mechanically that the set of rule-level tags fired by all 31 listed
+  `costs.small_case_test()` — verifies mechanically that the set of rule-level tags fired by all 32 listed
   `PARAMS` is a subset of the set fired by the 10 exhaustive `SMALL_CASES` alone (`missing == []`).
 
 | Exhaustive `(m, D)` | `C(m, D)` | Masks `2^m` | Output checks | New construction branches covered |
@@ -343,26 +388,26 @@ and every valid rank `s ∈ [0, C(m, D))` (covering `(6, 3, 3)` within the exhau
 
 **Per-branch coverage report (`costs.branch_coverage_report()`, asserted inside `small_case_test()`):**
 
-| Construction branch | Exhaustive firings (`SMALL_CASES`) | Listed `PARAMS` firings (31 pts) | Exhaustive `(m, D)` cases firing it |
+| Construction branch | Exhaustive firings (`SMALL_CASES`) | Listed `PARAMS` firings (32 pts) | Exhaustive `(m, D)` cases firing it |
 |---|---:|---:|---|
-| `block_hull_collapse` | 8 | 12,651 | `(15,3)`×8 |
-| `carry_kb0` | 523 | 166,971 | `(6,3)`×8, `(7,3)`×16, `(8,3)`×22, … (all 10) |
-| `carry_kb1` | 536 | 155,482 | `(6,3)`×15, `(7,3)`×22, `(8,3)`×29, … (all 10) |
-| `const_zero` | 38 | 485 | `(6,3)`×3, `(7,3)`×3, `(8,3)`×3, … (all 10) |
-| `iv_hull_collapse` | 1 | 188 | `(15,3)`×1 |
-| `rule1_skip_t1` | 63 | 891 | `(6,3)`×3, `(7,3)`×4, `(8,3)`×5, … (all 10) |
-| `rule2_trim_rem_w` | 176 | 14,526 | `(6,3)`×6, `(7,3)`×8, `(8,3)`×10, … (all 10) |
-| `rule3_cap_prefix_skip` | 18 | 2,637 | `(8,3)`×1, `(9,3)`×1, `(10,3)`×1, … (8 cases) |
+| `block_hull_collapse` | 8 | 13,169 | `(15,3)`×8 |
+| `carry_kb0` | 523 | 173,562 | `(6,3)`×8, `(7,3)`×16, `(8,3)`×22, … (all 10) |
+| `carry_kb1` | 536 | 161,597 | `(6,3)`×15, `(7,3)`×22, `(8,3)`×29, … (all 10) |
+| `const_zero` | 38 | 504 | `(6,3)`×3, `(7,3)`×3, `(8,3)`×3, … (all 10) |
+| `iv_hull_collapse` | 1 | 192 | `(15,3)`×1 |
+| `rule1_skip_t1` | 63 | 924 | `(6,3)`×3, `(7,3)`×4, `(8,3)`×5, … (all 10) |
+| `rule2_trim_rem_w` | 176 | 15,120 | `(6,3)`×6, `(7,3)`×8, `(8,3)`×10, … (all 10) |
+| `rule3_cap_prefix_skip` | 18 | 2,732 | `(8,3)`×1, `(9,3)`×1, `(10,3)`×1, … (8 cases) |
 | `rule3_only_msb_ge` | 1 | 0 | `(6,3)`×1 |
-| `rule4_normal_kb0` | 346 | 153,813 | `(6,3)`×5, `(7,3)`×8, `(8,3)`×11, … (all 10) |
-| `rule4_normal_kb1` | 335 | 143,015 | `(6,3)`×7, `(7,3)`×11, `(8,3)`×16, … (all 10) |
-| `rule4b_1step_kb0` | 13 | 969 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
-| `rule4b_1step_kb1` | 15 | 1,071 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
-| `rule4b_multistep_kb1` | 2 | 520 | `(14,7)`×2 |
-| `rule4b_pend_skip` | 4 | 3,339 | `(14,7)`×4 |
-| `rule5_guarded` | 222 | 15,385 | `(6,3)`×7, `(7,3)`×10, `(8,3)`×13, … (all 10) |
+| `rule4_normal_kb0` | 346 | 159,864 | `(6,3)`×5, `(7,3)`×8, `(8,3)`×11, … (all 10) |
+| `rule4_normal_kb1` | 335 | 148,619 | `(6,3)`×7, `(7,3)`×11, `(8,3)`×16, … (all 10) |
+| `rule4b_1step_kb0` | 13 | 1,016 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
+| `rule4b_1step_kb1` | 15 | 1,121 | `(6,3)`×1, `(7,3)`×1, `(8,3)`×1, … (all 10) |
+| `rule4b_multistep_kb1` | 2 | 540 | `(14,7)`×2 |
+| `rule4b_pend_skip` | 4 | 3,446 | `(14,7)`×4 |
+| `rule5_guarded` | 222 | 16,011 | `(6,3)`×7, `(7,3)`×10, `(8,3)`×13, … (all 10) |
 | `rule5_t1_dom` | 12 | 0 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (6 cases) |
-| `rule5_unguarded` | 17 | 32 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (all 10) |
+| `rule5_unguarded` | 17 | 33 | `(6,3)`×2, `(7,3)`×2, `(8,3)`×2, … (all 10) |
 | `rule5b_final_p1` | 2 | 0 | `(6,3)`×1, `(7,3)`×1 |
 | `rule5b_skip_or_above` | 1 | 0 | `(7,3)`×1 |
 | `rule5b_stay1` | 2 | 0 | `(6,3)`×1, `(7,3)`×1 |
@@ -397,13 +442,14 @@ with perfect correctness and perfect privacy. These are exact values, not bounds
 
 ## 6. Native points
 
-`costs.py` declares 31 instances `(m, D)`. For each grid size `10^9, …, 10^24`, they include the instance whose
+`costs.py` declares 32 instances `(m, D)`: the starter's 31 and `(52, 19)`, whose four copies give the fewest `W`
+within `S ≤ 64n` at `10^19`. For each grid size `10^9, …, 10^24`, the starter's 31 include the instance whose
 padded or copied form (applied by the board, rules §5) has the fewest `W` within `S ≤ 16n`, and the one with the
 fewest `W` within the storage cap:
 
     (16,5) (20,7) (23,5) (23,9) (27,11) (29,5) (29,7) (32,13) (33,9) (35,15) (36,9) (36,15) (40,17)
     (41,11) (41,17) (43,13) (45,19) (46,13) (51,15) (52,23) (53,17) (53,23) (56,17) (56,25) (60,19)
-    (61,27) (64,21) (65,29) (66,21) (70,23) (74,25)
+    (61,27) (64,21) (65,29) (66,21) (70,23) (74,25)   and the added (52,19)
 
 For example, `(18, 7)` is not listed, but `(16, 5)` at `n0 = w·4368 ≈ 1.43·10^8` copied seven times gives the
 fewest `W` within `16n` at `10^9`. `(74, 25)` at `n0 ≈ 1.15·10^24` gives the fewest `W` within the cap at `10^24`:
