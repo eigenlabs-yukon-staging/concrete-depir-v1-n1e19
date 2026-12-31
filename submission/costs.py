@@ -824,11 +824,25 @@ def point(m, D, w=W):
 # (31 distinct instances).
 PARAMS = [(16, 5), (20, 7), (23, 5), (23, 9), (27, 11), (29, 5), (29, 7), (32, 13), (33, 9), (35, 15), (36, 9),
           (36, 15), (40, 17), (41, 11), (41, 17), (43, 13), (45, 19), (46, 13), (51, 15), (52, 23), (53, 17),
-          (53, 23), (56, 17), (56, 25), (60, 19), (61, 27), (64, 21), (65, 29), (66, 21), (70, 23), (74, 25)]
+          (53, 23), (56, 17), (56, 25), (57, 17), (60, 19), (61, 27), (64, 21), (65, 29), (66, 21), (70, 23), (74, 25)]
 
 
 def native_points(grid_sizes=None, cap=None, w=W):
     return [point(m, D, w) for m, D in PARAMS]
+
+
+# Nominated direct sums (rules section 5.3): (X, a, Y, b) at grid size n, X's copies placed before Y's.
+NOMINATIONS = [dict(n=10 ** 19, X=(57, 17), a=2, Y=(53, 17), b=1)]
+
+
+def nominations():
+    out = []
+    for nm in NOMINATIONS:
+        (mx, dx), (my, dy) = nm["X"], nm["Y"]
+        assert (mx, dx) in PARAMS and (my, dy) in PARAMS
+        assert nm["a"] * W * comb(mx, dx) + nm["b"] * W * comb(my, dy) >= nm["n"]
+        out.append(dict(n=str(nm["n"]), X="m%dD%d" % (mx, dx), a=str(nm["a"]), Y="m%dD%d" % (my, dy), b=str(nm["b"])))
+    return out
 # --- Yukon llm-verifier Docker initial_runs entrypoint (stdin JSON -> stdout JSON) ---
 def _yukon_entrypoint():
     import json as _json, sys as _sys
@@ -867,7 +881,8 @@ def _yukon_entrypoint():
                 "kc": "p" if p["kc"] == "perfect" else str(p["kc"]),
                 "kp": "p" if p["kp"] == "perfect" else str(p["kp"]),
             })
-        print(_json.dumps({"mode": "size", "k": k, "count": len(out), "pts": out}))
+        noms = [nm for nm in nominations() if nm["n"] == str(10 ** k)]
+        print(_json.dumps({"mode": "size", "k": k, "count": len(out), "pts": out, "nominations": noms}))
     else:
         raise ValueError(f"unknown mode: {mode}")
 
