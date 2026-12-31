@@ -1,3 +1,13 @@
+"""Cost script: FDZ -- finite-difference PIR whose zero blocks hold split-download data -- in a nominated direct
+sum with split download, rules.md revision 6.4.
+
+Part I is the split-download theorem (server 1 stores x[0, ceil(N/2)), server 2 the rest; empty queries; the client
+selects bit i with the range-aware selector SEL(N, l)).  Part II is the new FDZ(m, D) scheme: the challenge
+starter's finite-difference scheme (whose query circuit, preprocessing and answer reads are reused unchanged), where
+the blocks at points of weight < D -- identically zero in the starter -- store split-download records, and the client
+excludes them from the finite-difference reconstruction.  The nominated direct sum at n = 10^19 combines copies of
+FDZ(18, 9) with one split-download point.  See proof.md.
+"""
 """Cost script of the starter submission: finite differences with 4 KiB records (rules.md revision 6.4).
 
 Standard library only, exact integers, deterministic. It evaluates exactly the expressions of the cost theorem in
@@ -16,6 +26,7 @@ Parameters: m (number of variables), D (odd degree, 3 <= D <= m/2), k = w = 3276
     errors: perfect correctness, perfect privacy.
 """
 from itertools import combinations
+import random
 from math import comb
 
 W = 32768
@@ -829,45 +840,957 @@ PARAMS = [(16, 5), (20, 7), (23, 5), (23, 9), (27, 11), (29, 5), (29, 7), (32, 1
 
 def native_points(grid_sizes=None, cap=None, w=W):
     return [point(m, D, w) for m, D in PARAMS]
-# --- Yukon llm-verifier Docker initial_runs entrypoint (stdin JSON -> stdout JSON) ---
+
+
+def ceil_div(a, b):
+    return -(-a // b)
+
+
+def index_width(n):
+    """ell = ceil(log2 n) wires for the index (rules section 3); n >= 2 here."""
+    return (n - 1).bit_length()
+
+
+# ============================================================================== Part I: split download selector
+# ------------------------------------------------------------------------------------------ exact gate counts
+def dec_count(G, k):
+    """Gates of DEC(G, k): one-hot of a k-bit value v known to lie in [0, G), 2^(k-1) < G <= 2^k."""
+    assert k >= 1 and (1 << (k - 1)) < G <= (1 << k)
+    if k == 1:
+        return 0
+    k1 = k // 2
+    k2 = k - k1
+    H = ceil_div(G, 1 << k1)
+    single = (2 << k1) - G if H == 2 else 0          # low values Lo whose high part is forced to 0
+    last1 = 1 if G - (H - 1) * (1 << k1) == 1 else 0  # the last high value admits only Lo = 0
+    return (G - single - last1) + dec_count(H, k2) + dec_count(1 << k1, k1)
+
+
+def sel_count(N, l):
+    """Gates of SEL(N, l): select bit i of N data bits, for every index i in [0, N)."""
+    assert N >= 3 and l >= 1 and (1 << l) < N
+    lw = index_width(N)
+    G = ceil_div(N, 1 << l)
+    f = (2 << l) - N if G == 2 else 0
+    return (N - f) + (N - (1 << l)) + dec_count(G, lw - l) + 3 * ((1 << l) - 1)
+
+
+def best_l(N):
+    """The split l used for the listed point: the smallest l minimising sel_count(N, l)."""
+    lw = index_width(N)
+    cands = [l for l in range(1, lw) if (1 << l) < N]
+    return min(cands, key=lambda l: (sel_count(N, l), l))
+
+
+# ------------------------------------------------------------------------------- gate-level circuit builder
+# A wire is a literal (node, neg): node >= 0 is a circuit node, node = -1 is the constant 0 (neg flips it to 1).
+# A gate is any function of two wires (4-bit truth table, bit 2x+y = f(x, y)); negations of its inputs are
+# absorbed into its table, so no NOT gate is ever built.  Every gate built feeds an output (checked).
+class Circ:
+    def __init__(self):
+        self.nodes = []                       # ("in",) or ("g", table, a_node, b_node)
+        self.memo = {}
+
+    def input(self):
+        self.nodes.append(("in",))
+        return (len(self.nodes) - 1, 0)
+
+    def gate(self, table, a, b):
+        (an, ana), (bn, bnb) = a, b
+        assert an >= 0 and bn >= 0 and an != bn, "builder never applies a gate to a constant or twice to a wire"
+        t = 0
+        for x in (0, 1):
+            for y in (0, 1):
+                if (table >> (2 * (x ^ ana) + (y ^ bnb))) & 1:
+                    t |= 1 << (2 * x + y)
+        if an > bn:
+            an, bn = bn, an
+            t = sum(((t >> (2 * y + x)) & 1) << (2 * x + y) for x in (0, 1) for y in (0, 1))
+        assert t not in (0, 15, 0b1100, 0b0011, 0b1010, 0b0101), "degenerate gate"
+        key = ("g", t, an, bn)
+        if key not in self.memo:
+            self.nodes.append(key)
+            self.memo[key] = len(self.nodes) - 1
+        return (self.memo[key], 0)
+
+    def AND(self, a, b):
+        return self.gate(0b1000, a, b)
+
+    def OR(self, a, b):
+        return self.gate(0b1110, a, b)
+
+    def XOR(self, a, b):
+        return self.gate(0b0110, a, b)
+
+    def MUX(self, s, a, b):
+        """s ? b : a  =  a XOR (s AND (a XOR b)): 3 gates."""
+        return self.XOR(a, self.AND(s, self.XOR(a, b)))
+
+    def reachable(self, outs):
+        seen, st = set(), [o[0] for o in outs if o[0] >= 0]
+        while st:
+            u = st.pop()
+            if u in seen:
+                continue
+            seen.add(u)
+            nd = self.nodes[u]
+            if nd[0] == "g":
+                st += [nd[2], nd[3]]
+        return seen
+
+    def size(self, outs):
+        return sum(1 for u in self.reachable(outs) if self.nodes[u][0] == "g")
+
+
+def build_dec(c, G, bits):
+    """DEC(G, k) on k = len(bits) wires (LSB first), 2^(k-1) < G <= 2^k: list of G one-hot literals e_v."""
+    k = len(bits)
+    assert k >= 1 and (1 << (k - 1)) < G <= (1 << k)
+    if k == 1:
+        b = bits[0]
+        return [(b[0], b[1] ^ 1), b]                  # e_0 = NOT b (a literal), e_1 = b
+    k1 = k // 2
+    H = ceil_div(G, 1 << k1)
+    A = build_dec(c, H, bits[k1:])                    # high part, range [0, H)
+    B = build_dec(c, 1 << k1, bits[:k1])              # low part, full range
+    out = []
+    for v in range(G):
+        hi, lo = v >> k1, v & ((1 << k1) - 1)
+        if H == 2 and lo >= G - (1 << k1):           # value lo occurs only with hi = 0 inside [0, G)
+            out.append(B[lo])
+        elif hi == H - 1 and G - (H - 1) * (1 << k1) == 1:   # hi = H - 1 occurs only with lo = 0
+            out.append(A[hi])
+        else:
+            out.append(c.AND(A[hi], B[lo]))
+    return out
+
+
+def build_sel(N, l):
+    """SEL(N, l).  Returns (circuit, index literals (LSB first), data literals, output literal)."""
+    assert N >= 3 and l >= 1 and (1 << l) < N
+    c = Circ()
+    lw = index_width(N)
+    idx = [c.input() for _ in range(lw)]
+    x = [c.input() for _ in range(N)]
+    G = ceil_div(N, 1 << l)
+    e = build_dec(c, G, idx[l:])                      # e_h = [i >> l == h]
+    y = []
+    for j in range(1 << l):                           # y_j = OR_h (x[h 2^l + j] AND e_h)
+        hs = [h for h in range(G) if h * (1 << l) + j < N]
+        if len(hs) == 1:                              # only h = 0 is possible when i mod 2^l = j
+            y.append(x[j])
+            continue
+        acc = None
+        for h in hs:
+            t = c.AND(x[h * (1 << l) + j], e[h])
+            acc = t if acc is None else c.OR(acc, t)
+        y.append(acc)
+    level = y                                         # multiplexer tree on the low l index bits, LSB first
+    for b in range(l):
+        level = [c.MUX(idx[b], level[2 * a], level[2 * a + 1]) for a in range(len(level) // 2)]
+    assert len(level) == 1
+    return c, idx, x, level[0]
+
+
+# ------------------------------------------------------------------------------------- bit-sliced evaluation
+def evaluate(c, assign, out, mask):
+    """assign: node -> lane bitmask for the inputs.  Returns the lane bitmask of the output literal."""
+    val = dict(assign)
+    for u, nd in enumerate(c.nodes):
+        if nd[0] != "g":
+            continue
+        t, a, b = nd[1], val[nd[2]], val[nd[3]]
+        r = 0
+        if t & 1: r |= ~a & ~b
+        if t & 2: r |= ~a & b
+        if t & 4: r |= a & ~b
+        if t & 8: r |= a & b
+        val[u] = r & mask
+    v = val[out[0]] if out[0] >= 0 else 0
+    return (v ^ (mask if out[1] else 0)) & mask
+
+
+def check_sel(N, l, rng, exhaustive_db):
+    """Functional test of SEL(N, l) on every index i < N.  Returns the number of output checks."""
+    c, idx, x, out = build_sel(N, l)
+    assert c.size([out]) == sel_count(N, l), (N, l, c.size([out]), sel_count(N, l))
+    assert len(c.reachable([out])) == len(c.nodes), "every node feeds the output"
+    if exhaustive_db:                                 # lanes: every database x in {0,1}^N
+        lanes = 1 << N
+        dbs = None
+    else:                                             # lanes: 0, all-ones, every unit vector and its complement,
+        dbs = [0, (1 << N) - 1]                       # and 64 random databases
+        dbs += [1 << t for t in range(N)] + [((1 << N) - 1) ^ (1 << t) for t in range(N)]
+        dbs += [rng.getrandbits(N) for _ in range(64)]
+        lanes = len(dbs)
+    mask = (1 << lanes) - 1
+    xcols = []
+    for t in range(N):
+        if dbs is None:                               # lane L holds database L: bit t of L
+            step = 1 << t
+            pat, plen = ((1 << step) - 1) << step, step << 1
+            while plen < lanes:
+                pat |= pat << plen
+                plen <<= 1
+            xcols.append(pat & mask)
+        else:
+            col = 0
+            for L, d in enumerate(dbs):
+                if (d >> t) & 1:
+                    col |= 1 << L
+            xcols.append(col)
+    checks = 0
+    for i in range(N):
+        assign = {x[t][0]: xcols[t] for t in range(N)}
+        for b, lit in enumerate(idx):
+            assign[lit[0]] = mask if (i >> b) & 1 else 0
+        got = evaluate(c, assign, out, mask)
+        assert got == xcols[i], (N, l, i)
+        checks += lanes
+    return checks
+
+
+def odc_scan_sel(N, l):
+    """Exact single-gate output-level scan over ALL valid executions (every i < N, every x in {0,1}^N):
+    each gate is tried with replacements {0, 1, a, NOT a, b, NOT b} (a, b its own inputs).  Returns #removable."""
+    c, idx, x, out = build_sel(N, l)
+    lw = len(idx)
+    vecs = N << N                                     # lane = i * 2^N + database
+    mask = (1 << vecs) - 1
+    assign = {}
+    for t in range(N):
+        step = 1 << t
+        pat, plen = ((1 << step) - 1) << step, step << 1
+        while plen < vecs:
+            pat |= pat << plen
+            plen <<= 1
+        assign[x[t][0]] = pat & mask
+    block = (1 << (1 << N)) - 1
+    for b in range(lw):
+        col = 0
+        for i in range(N):
+            if (i >> b) & 1:
+                col |= block << (i << N)
+        assign[idx[b][0]] = col
+    ref = evaluate(c, assign, out, mask)
+    removable = 0
+    for g, nd in enumerate(c.nodes):
+        if nd[0] != "g":
+            continue
+        for rep in ("0", "1", "a", "na", "b", "nb"):
+            nodes_saved = c.nodes[g]
+            val = dict(assign)
+            for u, nd2 in enumerate(c.nodes):
+                if nd2[0] != "g":
+                    continue
+                if u == g:
+                    a_, b_ = val[nd2[2]], val[nd2[3]]
+                    val[u] = {"0": 0, "1": mask, "a": a_, "na": ~a_ & mask, "b": b_, "nb": ~b_ & mask}[rep]
+                    continue
+                t, a_, b_ = nd2[1], val[nd2[2]], val[nd2[3]]
+                r = 0
+                if t & 1: r |= ~a_ & ~b_
+                if t & 2: r |= ~a_ & b_
+                if t & 4: r |= a_ & ~b_
+                if t & 8: r |= a_ & b_
+                val[u] = r & mask
+            v = val[out[0]] ^ (mask if out[1] else 0)
+            if (v & mask) == ref:
+                removable += 1
+            c.nodes[g] = nodes_saved
+    return removable
+
+
+def split_small_case_test():
+    """Builds SEL(N, l) for every N in 3..80 and every admissible l, checks the built gate count against the
+    closed form, checks the output against x_i for every index (exhaustively over all databases for N <= 12,
+    otherwise on 2N + 66 databases incl. all unit vectors), and runs the single-gate ODC scan for N <= 12."""
+    rng = random.Random(20261231)
+    checks = 0
+    cases = 0
+    for N in range(3, 81):
+        lw = index_width(N)
+        for l in range(1, lw):
+            if (1 << l) >= N:
+                continue
+            checks += check_sel(N, l, rng, exhaustive_db=(N <= 12))
+            cases += 1
+            if N <= 12:
+                assert odc_scan_sel(N, l) == 0, ("removable gate", N, l)
+    # The closed form is also cross-checked on larger built instances (structural count only).
+    for N in (1000, 4097, 5000, 65537, 100000):
+        for l in sorted({1, 2, best_l(N), index_width(N) - 1}):
+            c, idx, x, out = build_sel(N, l)
+            assert c.size([out]) == sel_count(N, l)
+            cases += 1
+    return {"cases": cases, "output_checks": checks}
+
+
+
+
+# ============================================================================== Part I native points: split download
+def split_point(N):
+    """SPLIT(N, best_l(N)) of proof.md Part I."""
+    h1, h2 = ceil_div(N, 2), N // 2
+    l = best_l(N)
+    servers = []
+    for h in (h1, h2):
+        R = ceil_div(h, W)
+        servers.append(dict(S=h, R=R, B=R, U=h, GA=0, GP=0, Cq=0, Ca=h))
+    return dict(family="split-download", params=dict(N=N, l=l), n0=N, servers=servers,
+                GQ=0, GR=sel_count(N, l), kc="perfect", kp="perfect")
+
+
+
+
+# ============================================================================== Part II: FDZ, finite differences
+# with the zero blocks holding split-download data (proof.md Part II).
+class LC:
+    """Literal layer over Circuit: a literal is (node, neg).  Negations (including inputs that are NOT nodes of
+    the starter's query circuit) are absorbed into gate tables, constants and one-input functions are folded
+    here, so this layer never builds a NOT gate."""
+
+    def __init__(self, c):
+        self.c = c
+
+    def norm(self, l):
+        a, na = l
+        if a == ONE:
+            return (ZERO, na ^ 1)
+        while a >= 0 and self.c.nodes[a][0] == "not":
+            a, na = self.c.nodes[a][1], na ^ 1
+            if a == ONE:
+                return (ZERO, na ^ 1)
+        return (a, na)
+
+    def g(self, table, la, lb):
+        (a, na), (b, nb) = self.norm(la), self.norm(lb)
+        f = lambda x, y: (table >> (2 * (x ^ na) + (y ^ nb))) & 1
+        if a == ZERO and b == ZERO:
+            return (ZERO, f(0, 0))
+        if a == ZERO or b == ZERO or a == b:
+            if a == ZERO:
+                g0, g1, wv = f(0, 0), f(0, 1), b
+            elif b == ZERO:
+                g0, g1, wv = f(0, 0), f(1, 0), a
+            else:
+                g0, g1, wv = f(0, 0), f(1, 1), a
+            if g0 == g1:
+                return (ZERO, g0)
+            return (wv, 0 if (g0, g1) == (0, 1) else 1)
+        t = 0
+        for x in (0, 1):
+            for y in (0, 1):
+                if f(x, y):
+                    t |= 1 << (2 * x + y)
+        if t in (0, 15):
+            return (ZERO, 1 if t == 15 else 0)
+        if t in (0b1100, 0b0011):
+            return (a, 0 if t == 0b1100 else 1)
+        if t in (0b1010, 0b0101):
+            return (b, 0 if t == 0b1010 else 1)
+        out = self.c.gate(t, a, b)
+        assert out >= 0 and self.c.nodes[out][0] == "g"
+        return (out, 0)
+
+    def AND(self, a, b): return self.g(0b1000, a, b)
+    def OR(self, a, b): return self.g(0b1110, a, b)
+    def XOR(self, a, b): return self.g(0b0110, a, b)
+
+    def MUX(self, s, a, b):
+        return self.XOR(a, self.AND(s, self.XOR(a, b)))
+
+
+def neg(l):
+    return (l[0], l[1] ^ 1)
+
+
+def build_dec_l(lc, G, bits):
+    """Range-aware one-hot decoder DEC(G, k) of Part I (same construction and count dec_count(G, k)) on literal
+    wires: list of G one-hot literals."""
+    k = len(bits)
+    assert k >= 1 and (1 << (k - 1)) < G <= (1 << k)
+    if k == 1:
+        return [neg(bits[0]), bits[0]]
+    k1 = k // 2
+    H = ceil_div(G, 1 << k1)
+    A = build_dec_l(lc, H, bits[k1:])
+    B = build_dec_l(lc, 1 << k1, bits[:k1])
+    out = []
+    for v in range(G):
+        hi, lo = v >> k1, v & ((1 << k1) - 1)
+        if H == 2 and lo >= G - (1 << k1):
+            out.append(B[lo])
+        elif hi == H - 1 and G - (H - 1) * (1 << k1) == 1:
+            out.append(A[hi])
+        else:
+            out.append(lc.AND(A[hi], B[lo]))
+    return out
+
+
+def fd_sets(m, r):
+    """The listed sets E (|E| <= r) in the starter's public order: by size, then lexicographically."""
+    return [E for e in range(r + 1) for E in combinations(range(m), e)]
+
+
+def light_points(m, D):
+    """Points y in {0,1}^m of weight < D, as integers in increasing order (the filler blocks)."""
+    return [y for y in range(1 << m) if bin(y).count("1") < D]
+
+
+def fdz_dims(m, D):
+    assert D % 2 == 1 and 3 <= D <= m // 2
+    r = (D - 1) // 2
+    C = comb(m, D)
+    Z0 = V(m, D - 1)
+    G = C + 2 * Z0                     # records (of w bits) of the FDZ database
+    ls = index_width(G)                # wires of the record number s
+    rw = max(1, (C - 1).bit_length())  # rank wires of the starter's query circuit (the low rw bits of s)
+    return r, C, Z0, G, ls, rw
+
+
+def build_thresholds(lc, q, m, D, r, sets):
+    """T[E] = [weight(q XOR 1_E) >= D] for every listed E (Part II section 4.4)."""
+    U = {}
+
+    def at_least(p, k):                # [at least k ones among q_0..q_{p-1}]
+        if k <= 0:
+            return (ZERO, 1)
+        if k > p:
+            return (ZERO, 0)
+        key = (p, k)
+        if key not in U:
+            U[key] = lc.OR(at_least(p - 1, k), lc.AND(at_least(p - 1, k - 1), q[p - 1]))
+        return U[key]
+
+    Lm = {}
+
+    def at_most(E, i, k):              # [at most k ones among q_{E[0]}..q_{E[i-1]}]
+        if k >= i:
+            return (ZERO, 1)
+        if k < 0:
+            return (ZERO, 0)
+        key = (E[:i], k)
+        if key not in Lm:
+            Lm[key] = lc.AND(at_most(E, i - 1, k), lc.OR(neg(q[E[i - 1]]), at_most(E, i - 1, k - 1)))
+        return Lm[key]
+
+    T = {}
+    for E in sets:
+        e = len(E)
+        acc = at_least(m, D + e)
+        for k in range(e):
+            acc = lc.OR(acc, lc.AND(at_most(E, e, k), at_least(m, D - e + 2 * k)))
+        T[E] = acc
+    return T
+
+
+def build_fdz_predicates(lc, m, D, s_bits, v, q1, q2):
+    """Reconstruction predicates (Part II section 4.4).  Returns (fd_preds, filler_preds, F): fd_preds[j][E] for
+    server j in {0, 1} and each listed E; filler_preds[k] for split record k (k < 2 Z0); F = [s < C]."""
+    r, C, Z0, G, ls, rw = fdz_dims(m, D)
+    sets = fd_sets(m, r)
+    e = build_dec_l(lc, G, s_bits)                      # one-hot of the record number s
+    Fc = e[C]
+    for t in range(C + 1, G):                           # [s >= C] = OR of the split-record one-hots
+        Fc = lc.OR(Fc, e[t])
+    F = neg(Fc)                                         # F = [s < C] (a literal; absorbed by its consumers)
+    pi = {(): (ZERO, 1)}
+    for E in sets:
+        if len(E) == 1:
+            pi[E] = v[E[0]]
+        elif len(E) >= 2:
+            pi[E] = lc.AND(pi[E[:-1]], v[E[-1]])
+    fd = []
+    for q in (q1, q2):
+        T = build_thresholds(lc, q, m, D, r, sets)
+        fd.append({E: (T[E] if len(E) == 0 else lc.AND(pi[E], T[E])) for E in sets})
+    return fd, e[C:], F
+
+
+_GPRED = {}
+
+
+def gpred_count(m, D):
+    """Gates of the predicate circuit (procedure-defined count, Part II section 4.4)."""
+    if (m, D) not in _GPRED:
+        r, C, Z0, G, ls, rw = fdz_dims(m, D)
+        c = Circuit()
+        lc = LC(c)
+        s_bits = [(c.input(), 0) for _ in range(ls)]
+        v = [(c.input(), 0) for _ in range(m)]
+        q1 = [(c.input(), 0) for _ in range(m)]
+        q2 = [(c.input(), 0) for _ in range(m)]
+        fd, fill, F = build_fdz_predicates(lc, m, D, s_bits, v, q1, q2)
+        outs = [l[0] for j in range(2) for l in fd[j].values()] + [l[0] for l in fill] + [F[0]]
+        assert all(o >= 0 for o in outs), "no predicate is constant"
+        assert not any(c.nodes[u][0] == "not" for u in range(len(c.nodes))), "no NOT gate"
+        _GPRED[(m, D)] = c.size(outs)
+    return _GPRED[(m, D)]
+
+
+def fdz_counts(m, D, w=W):
+    """Closed forms of Part II section 0."""
+    r, C, Z0, G, ls, rw = fdz_dims(m, D)
+    Vr = V(m, r)
+    Nb = 2 * Vr + 2 * Z0
+    GR = gpred_count(m, D) + w * 2 * Nb + 3 * (w - 1)
+    return dict(n0=w * G, S=w * (1 << m), R=Vr + Z0, B=Vr + Z0, U=w * (Vr + Z0), GA=m, GP=w * Z(m, D),
+                Cq=m, Ca=w * (Vr + Z0), GQ=Q(m, D), GR=GR)
+
+
+def fdz_point(m, D, w=W):
+    k = fdz_counts(m, D, w)
+    srv = {key: k[key] for key in ("S", "R", "B", "U", "GA", "GP", "Cq", "Ca")}
+    return dict(family="fd-zero-block-filling", params=dict(m=m, D=D), n0=k["n0"], servers=[dict(srv), dict(srv)],
+                GQ=k["GQ"], GR=k["GR"], kc="perfect", kp="perfect")
+
+
+# ------------------------------------------------------------------------- gate-level protocol (small cases)
+def build_fdz_protocol(m, D, wp):
+    """The whole FDZ protocol as one circuit, for record width wp (a power of two; wp = w in the theorem, the
+    construction is the same for every record width).  Read nodes are expanded into multiplexers whose gates
+    are returned as `exempt` (a read is a rule primitive, not counted gates); their nodes are appended without
+    merging so that no counted gate is shared with them.  Returns a dict of circuit parts."""
+    r, C, Z0, G, ls, rw = fdz_dims(m, D)
+    cb = wp.bit_length() - 1
+    assert wp == 1 << cb
+    c = Circuit()
+    lc = LC(c)
+    exempt = set()
+    nidx = cb + ls
+    idx = [c.input() for _ in range(nidx)]
+    z = [c.input() for _ in range(m)]
+    n0 = wp * G
+    x = [c.input() for _ in range(n0)]
+    # ---- query (the starter's query circuit on the low rw bits of s)
+    s_wires = idx[cb:]
+    v = build_unrank(c, s_wires[:rw], m, D)
+    q2 = [c.XNOR(zj, c.nodes[vj][1]) if (vj >= 0 and c.nodes[vj][0] == "not") else c.XOR(zj, vj)
+          for zj, vj in zip(z, v)]
+    q1 = list(z)
+    # ---- preprocessing (identical FD values; light blocks hold split records)
+    Ts = colex_subsets(m, D)
+    F = {}
+    for cc in range(wp):
+        Fy = [ZERO] * (1 << m)
+        for rank, T in enumerate(Ts):
+            Fy[sum(1 << p for p in T)] = x[wp * rank + cc]
+        for p in range(m):
+            for y in range(1 << m):
+                if (y >> p) & 1:
+                    Fy[y] = c.XOR(Fy[y], Fy[y ^ (1 << p)])
+        F[cc] = Fy
+    light = light_points(m, D)
+    DS = []
+    for j in range(2):
+        blocks = {}
+        for y in range(1 << m):
+            if bin(y).count("1") >= D:
+                blocks[y] = [F[cc][y] for cc in range(wp)]
+        for k, y in enumerate(light):
+            rec = C + j * Z0 + k
+            blocks[y] = [x[wp * rec + cc] for cc in range(wp)]
+        DS.append(blocks)
+    # ---- answers
+    sets = fd_sets(m, r)
+
+    def raw(table, a, b):               # exempt gate, appended without merging
+        c.nodes.append(("g", table, a, b))
+        u = len(c.nodes) - 1
+        exempt.add(u)
+        return u
+
+    def raw_lit(table, la, lb):
+        (a, na), (b, nb) = la, lb
+        t = 0
+        for xx in (0, 1):
+            for yy in (0, 1):
+                if (table >> (2 * (xx ^ na) + (yy ^ nb))) & 1:
+                    t |= 1 << (2 * xx + yy)
+        return raw(t, a, b)
+
+    answers = []
+    for j, q in enumerate((q1, q2)):
+        notq = [c.NOT(qp) for qp in q]                  # the m counted NOT gates of the answer circuit
+        ans = []
+        for E in sets:
+            addr = [notq[p] if p in E else q[p] for p in range(m)]   # address bits, LSB first
+            def dec(bits):                                # exempt one-hot of an address (split decoder)
+                if len(bits) == 1:
+                    return [(bits[0], 1), (bits[0], 0)]
+                h = len(bits) // 2
+                lo, hi = dec(bits[:h]), dec(bits[h:])
+                return [(raw_lit(0b1000, hi[y >> h], lo[y & ((1 << h) - 1)]), 0) for y in range(1 << len(bits))]
+
+            seld = dec(addr)
+            sel = {y: seld[y] for y in range(1 << m)}
+            for cc in range(wp):
+                terms = []
+                for y in range(1 << m):
+                    d = DS[j][y][cc]
+                    if d == ZERO:
+                        continue
+                    terms.append((raw_lit(0b1000, sel[y], (d, 0)), 0))
+                acc = terms[0]
+                for t in terms[1:]:
+                    acc = (raw_lit(0b1110, acc, t), 0)
+                if acc[1]:
+                    acc = (raw(0b0011, acc[0], acc[0]) if False else raw_lit(0b1100, acc, acc), 0)
+                ans.append(acc[0])
+        for y in light:                                 # filler reads at constant addresses: wiring
+            ans += [DS[j][y][cc] for cc in range(wp)]
+        answers.append(ans)
+    # ---- reconstruction
+    vl = [(u, 0) for u in v]
+    fd, fill, F = build_fdz_predicates(lc, m, D, [(u, 0) for u in s_wires], vl, [(u, 0) for u in q1],
+                                       [(u, 0) for u in q2])
+    fdb, fdp, spb, spp = [], [], [], []
+    for j in range(2):
+        for t, E in enumerate(sets):
+            fdb.append(answers[j][t * wp:(t + 1) * wp])
+            fdp.append(fd[j][E])
+    base = len(sets) * wp
+    for k in range(2 * Z0):
+        j, kk = (0, k) if k < Z0 else (1, k - Z0)
+        spb.append(answers[j][base + kk * wp: base + (kk + 1) * wp])
+        spp.append(fill[k])
+    accb = combine_accumulate(lc, fdb, fdp, spb, spp, F)
+    cur = accb                                          # mux tree on the cb copy bits, LSB first
+    for bit in range(cb):
+        sl = (idx[bit], 0)
+        cur = [lc.MUX(sl, cur[2 * t], cur[2 * t + 1]) for t in range(len(cur) // 2)]
+    out = cur[0]
+    return dict(c=c, idx=idx, z=z, x=x, q2=q2, v=v, answers=answers, out=out, exempt=exempt, n0=n0, wp=wp)
+
+
+def combine_accumulate(lc, fdb, fdp, spb, spp, F):
+    """Per bit position: FD = XOR of FD blocks masked by their predicates, SP = XOR of filler blocks masked by
+    theirs, result = SP XOR (F AND FD).  Gates: w (2 Nfd - 1) + w (2 Nsp - 1) + 2 w."""
+    def acc(blocks, preds):
+        a = None
+        for blk, pr in zip(blocks, preds):
+            masked = [lc.AND(pr, (b, 0) if isinstance(b, int) else b) for b in blk]
+            a = masked if a is None else [lc.XOR(x, y) for x, y in zip(a, masked)]
+        return a
+    fdv, spv = acc(fdb, fdp), acc(spb, spp)
+    return [lc.XOR(sp, lc.AND(F, fv)) for sp, fv in zip(spv, fdv)]
+
+
+def fdz_eval(P, i, dbs, zs=None):
+    """Bit-sliced evaluation: lane = db * 2^m + z.  Returns (values dict, mask, lanes)."""
+    c = P["c"]
+    m = len(P["z"])
+    nz = 1 << m
+    lanes = len(dbs) * nz
+    mask = (1 << lanes) - 1
+    val = {ZERO: 0, ONE: mask}
+    for bit, u in enumerate(P["idx"]):
+        val[u] = mask if (i >> bit) & 1 else 0
+    for bit, u in enumerate(P["z"]):
+        step = 1 << bit
+        unit = ((1 << step) - 1) << step
+        pat, plen = unit, step << 1
+        while plen < lanes:
+            pat |= pat << plen
+            plen <<= 1
+        val[u] = pat & mask
+    zblock = (1 << nz) - 1
+    for t, u in enumerate(P["x"]):
+        col = 0
+        for L, d in enumerate(dbs):
+            if (d >> t) & 1:
+                col |= zblock << (L * nz)
+        val[u] = col
+    for u, nd in enumerate(c.nodes):
+        if nd[0] == "g":
+            val[u] = _slice(nd[1], val[nd[2]], val[nd[3]], mask)
+        elif nd[0] == "not":
+            val[u] = ~val[nd[1]] & mask
+    return val, mask
+
+
+def lv(val, l, mask):
+    return (val[l[0]] ^ (mask if l[1] else 0)) & mask
+
+
+def fdz_protocol_test(m, D, wp, rng, n_random=8):
+    """Every index and every coin vector, zero database, all unit vectors, n_random random databases: the
+    output equals x_i (by GF(2)-linearity in x this is exhaustive over databases)."""
+    P = build_fdz_protocol(m, D, wp)
+    n0 = P["n0"]
+    dbs = [0] + [1 << t for t in range(n0)] + [rng.getrandbits(n0) for _ in range(n_random)]
+    checks = 0
+    for i in range(n0):
+        val, mask = fdz_eval(P, i, dbs)
+        want = val[P["x"][i]]
+        assert lv(val, P["out"], mask) == want, ("FDZ wrong output", m, D, wp, i)
+        checks += mask.bit_length()
+    return checks
+
+
+def odc_scan_nodes(c, outs, cols, mask, exempt):
+    """Exact single-gate output-level scan on Circuit nodes (gates and NOT gates; exempt nodes skipped): every
+    counted node replaced by {0, 1, a, NOT a, b, NOT b} and compared on ALL outputs over all lanes (fan-out cone
+    re-evaluated).  Returns removable nodes."""
+    import heapq
+    ref = {ZERO: 0, ONE: mask}
+    ref.update(cols)
+    cons = {}
+    for u, nd in enumerate(c.nodes):
+        if nd[0] == "g":
+            ref[u] = _slice(nd[1], ref[nd[2]], ref[nd[3]], mask)
+            deps = {nd[2], nd[3]}
+        elif nd[0] == "not":
+            ref[u] = ~ref[nd[1]] & mask
+            deps = {nd[1]}
+        else:
+            continue
+        for d in deps:
+            if d >= 0:
+                cons.setdefault(d, []).append(u)
+    out_nodes = set(outs)
+    reach = set()
+    st = [o for o in outs if o >= 0]
+    while st:
+        u = st.pop()
+        if u in reach:
+            continue
+        reach.add(u)
+        nd = c.nodes[u]
+        if nd[0] == "g":
+            st += [d for d in nd[2:4] if d >= 0]
+        elif nd[0] == "not" and nd[1] >= 0:
+            st.append(nd[1])
+    bad = []
+    for g in sorted(reach):
+        nd = c.nodes[g]
+        if nd[0] not in ("g", "not") or g in exempt:
+            continue
+        if nd[0] == "not" and all(u in exempt for u in cons.get(g, [])):
+            continue                                  # a NOT gate feeding only read addresses (rules section 5)
+        ins = [nd[2], nd[3]] if nd[0] == "g" else [nd[1]]
+        reps = [0, mask]
+        for a in ins:
+            reps += [ref[a], ~ref[a] & mask]
+        for rep in reps:
+            if rep == ref[g]:
+                bad.append(g)
+                break
+            changed = {g: rep}
+            heap = list(cons.get(g, []))
+            heapq.heapify(heap)
+            done = set()
+            while heap:
+                u = heapq.heappop(heap)
+                if u in done:
+                    continue
+                done.add(u)
+                n2 = c.nodes[u]
+                get = lambda t: changed.get(t, ref[t])
+                nv = _slice(n2[1], get(n2[2]), get(n2[3]), mask) if n2[0] == "g" else ~get(n2[1]) & mask
+                if nv != ref[u]:
+                    changed[u] = nv
+                    for w_ in cons.get(u, []):
+                        heapq.heappush(heap, w_)
+            if not (out_nodes & changed.keys()):
+                bad.append(g)
+                break
+    return bad
+
+
+def fdz_odc(m, D, wp):
+    """Exact ODC scan of the joint FDZ protocol circuit over every index, every coin vector, the zero database
+    and every unit vector (lane = (i, db, z)).  For fixed (i, z) every output is affine in x before and after any
+    single-gate replacement, so these databases expose every output change: the scan is exact."""
+    P = build_fdz_protocol(m, D, wp)
+    c, n0 = P["c"], P["n0"]
+    dbs = [0] + [1 << t for t in range(n0)]
+    nz = 1 << m
+    per = len(dbs) * nz
+    lanes = n0 * per
+    mask = (1 << lanes) - 1
+
+    def periodic(unit, period):
+        pat, plen = unit, period
+        while plen < lanes:
+            pat |= pat << plen
+            plen <<= 1
+        return pat & mask
+
+    cols = {}
+    for bit, u in enumerate(P["z"]):
+        step = 1 << bit
+        cols[u] = periodic(((1 << step) - 1) << step, step << 1)
+    zblock = (1 << nz) - 1
+    for t, u in enumerate(P["x"]):
+        unit = 0
+        for L, d in enumerate(dbs):
+            if (d >> t) & 1:
+                unit |= zblock << (L * nz)
+        cols[u] = periodic(unit, per)
+    iblock = (1 << per) - 1
+    for bit, u in enumerate(P["idx"]):
+        col = 0
+        for i in range(n0):
+            if (i >> bit) & 1:
+                col |= iblock << (i * per)
+        cols[u] = col
+    outs = list(P["q2"]) + [u for a in P["answers"] for u in a] + [P["out"][0]]
+    if P["out"][1]:
+        raise AssertionError("output literal must be positive")
+    return odc_scan_nodes(c, outs, cols, mask, P["exempt"]), P
+
+
+def fdz_count_check(m, D, wp):
+    """Gate counts of the separately built circuits vs the closed forms (record width wp)."""
+    r, C, Z0, G, ls, rw = fdz_dims(m, D)
+    k = fdz_counts(m, D, wp)
+    # reconstruction circuit alone
+    c = Circuit()
+    lc = LC(c)
+    cb = wp.bit_length() - 1
+    cbits = [(c.input(), 0) for _ in range(cb)]
+    s_bits = [(c.input(), 0) for _ in range(ls)]
+    v = [(c.input(), 0) for _ in range(m)]
+    q1 = [(c.input(), 0) for _ in range(m)]
+    q2 = [(c.input(), 0) for _ in range(m)]
+    Nb = 2 * V(m, r) + 2 * Z0
+    blocks = [[(c.input(), 0) for _ in range(wp)] for _ in range(Nb)]
+    fd, fill, F = build_fdz_predicates(lc, m, D, s_bits, v, q1, q2)
+    sets = fd_sets(m, r)
+    nfd = 2 * len(sets)
+    acc = combine_accumulate(lc, blocks[:nfd], [fd[j][E] for j in range(2) for E in sets], blocks[nfd:],
+                             list(fill), F)
+    cur = acc
+    for bit in range(cb):
+        cur = [lc.MUX(cbits[bit], cur[2 * t], cur[2 * t + 1]) for t in range(len(cur) // 2)]
+    assert cur[0][1] == 0
+    gr = c.size([cur[0][0]])
+    assert not any(nd[0] == "not" for nd in c.nodes)
+    assert gr == k["GR"], (m, D, wp, gr, k["GR"])
+    # preprocessing: the starter's zeta transform with light points constant
+    c2 = Circuit()
+    xs = [c2.input() for _ in range(wp * C)]
+    Ts = colex_subsets(m, D)
+    outs = []
+    for cc in range(wp):
+        Fy = [ZERO] * (1 << m)
+        for rank, T in enumerate(Ts):
+            Fy[sum(1 << p for p in T)] = xs[wp * rank + cc]
+        for p in range(m):
+            for y in range(1 << m):
+                if (y >> p) & 1:
+                    Fy[y] = c2.XOR(Fy[y], Fy[y ^ (1 << p)])
+        for y in range(1 << m):
+            if bin(y).count("1") < D:
+                assert Fy[y] == ZERO, "light points stay constant zero"
+            else:
+                outs.append(Fy[y])
+    assert c2.size(outs) == k["GP"], (m, D, wp)
+    return gr
+
+
+FDZ_SMALL = [(6, 3, 1), (6, 3, 2), (7, 3, 1), (7, 3, 2), (8, 3, 1)]
+FDZ_ODC = [(6, 3, 1)]
+FDZ_COUNT_ONLY = [(8, 3, 2), (8, 3, 4), (10, 5, 1), (10, 5, 2), (11, 5, 2), (12, 5, 1), (14, 7, 1)]
+
+
+def fdz_small_case_test():
+    rng = random.Random(20261231)
+    checks = 0
+    for (m, D, wp) in FDZ_SMALL:
+        fdz_count_check(m, D, wp)
+        checks += fdz_protocol_test(m, D, wp, rng)
+    for (m, D, wp) in FDZ_COUNT_ONLY:
+        fdz_count_check(m, D, wp)
+    odc = []
+    for (m, D, wp) in FDZ_ODC:
+        bad, _ = fdz_odc(m, D, wp)
+        assert not bad, ("FDZ removable gate", m, D, wp, bad[:5])
+        odc.append([m, D, wp])
+    return {"protocol_cases": len(FDZ_SMALL), "output_checks": checks,
+            "count_cases": len(FDZ_SMALL) + len(FDZ_COUNT_ONLY), "odc_scanned": odc}
+
+
+# ============================================================ nominated direct sum at n = 10^19 (rules section 5.3)
+# X = FDZ(18, 9) (Part II), a copies placed first; Y = one split-download point (Part I) covering the rest.
+NOMINATIONS = [dict(budget="1n", n=10 ** 19, X=(18, 9), a=1164153218, N_Y=2313682944)]
+SPLIT_SIZES = [nm["N_Y"] for nm in NOMINATIONS]
+FDZ_PARAMS = [(18, 9)]
+
+
+def fdz_id(m, D):
+    return "fdz%d_%d" % (m, D)
+
+
+def split_id(N):
+    return "split%d" % N
+
+
+def all_native_points():
+    out = [(fdz_id(m, D), fdz_point(m, D)) for m, D in FDZ_PARAMS]
+    out += [(split_id(N), split_point(N)) for N in SPLIT_SIZES]
+    return out
+
+
+def nominations():
+    res = []
+    for nm in NOMINATIONS:
+        m, D = nm["X"]
+        nX = fdz_counts(m, D)["n0"]
+        assert (m, D) in FDZ_PARAMS and nm["a"] * nX + nm["N_Y"] == nm["n"]
+        res.append(dict(n=str(nm["n"]), X=fdz_id(m, D), a=str(nm["a"]), Y=split_id(nm["N_Y"]), b="1",
+                        budget=nm["budget"]))
+    return res
+
+
+def _fmt_pt(pid, p):
+    f = ("S", "R", "B", "U", "GA", "GP", "Cq", "Ca")
+    s1, s2 = p["servers"]
+    enc = lambda k: "p" if k == "perfect" else str(k)
+    return {"id": pid, "n0": str(p["n0"]), "s1": [str(s1[k]) for k in f], "s2": [str(s2[k]) for k in f],
+            "gq": str(p["GQ"]), "gr": str(p["GR"]), "kc": enc(p["kc"]), "kp": enc(p["kp"])}
+
+
+def unrank_out_of_range_weights(m, D):
+    """Weights of the starter's query-circuit output v on every rank in [C(m, D), 2^rw) (Part II section 2)."""
+    c, s, z, v, q2 = build_query(m, D)
+    C = comb(m, D)
+    rng = range(C, 1 << len(s))
+    cols = [0] * (len(s) + m)
+    for b in range(len(s)):
+        col = 0
+        for k, r in enumerate(rng):
+            if (r >> b) & 1:
+                col |= 1 << k
+        cols[b] = col
+    outs, mask = evaluate_sliced(c, cols, v)
+    return sorted({sum((o >> k) & 1 for o in outs) for k in range(len(rng))})
+
+
 def _yukon_entrypoint():
     import json as _json, sys as _sys
     raw = _sys.stdin.read().strip()
-    if not raw:
-        for p in native_points():
-            s = p["servers"][0]
-            Wv = W * s["R"] + s["GA"]
-            print(p["params"], "n0=%.3g" % p["n0"], "W=%.4g" % Wv, "S=%.4g" % s["S"],
-                  "C=%.4g" % (s["Cq"] + s["Ca"]), "L=%.4g" % (p["GQ"] + p["GR"]),
-                  "P=%.4g" % (s["S"] + s["GP"]))
-        return
-    req = _json.loads(raw)
+    req = _json.loads(raw) if raw else {"mode": "size", "k": 19}
     mode = req.get("mode")
     if mode == "small_case_test":
-        checked = small_case_test()
-        out = {"mode": "small_case_test", "passed": True, "checked": checked}
-        bcr = globals().get("branch_coverage_report")
-        if callable(bcr):
-            rows = bcr()
-            out["branches_covered"] = all(r["exhaustive_firings"] > 0 for r in rows if r["params_firings"] > 0)
-            out["branch_coverage"] = rows
-        print(_json.dumps(out))
+        checked = small_case_test()                       # the starter's query-circuit tests, unchanged
+        rows = branch_coverage_report(target_params=FDZ_PARAMS)
+        covered = all(r["exhaustive_firings"] > 0 for r in rows if r["params_firings"] > 0)
+        assert covered
+        split = split_small_case_test()                   # Part I (split download selector)
+        fdz = fdz_small_case_test()                       # Part II (FDZ protocol)
+        wts = {fdz_id(m, D): unrank_out_of_range_weights(m, D) for m, D in FDZ_PARAMS + [(6, 3), (7, 3)]}
+        assert all(w == [D] for (m, D), w in zip(FDZ_PARAMS + [(6, 3), (7, 3)], wts.values()))
+        print(_json.dumps({"mode": "small_case_test", "passed": True, "fd_query_checked": checked,
+                           "fd_query_branches_covered_for_fdz_params": covered, "split": split, "fdz": fdz,
+                           "out_of_range_unrank_weights": wts}))
     elif mode == "size":
         k = int(req["k"])
-        pts = native_points()
-        out = []
-        for p in pts:
-            s1, s2 = p["servers"][0], p["servers"][1]
-            out.append({
-                "id": f"m{p['params']['m']}D{p['params']['D']}",
-                "n0": str(p["n0"]),
-                "s1": [str(s1[f]) for f in ("S", "R", "B", "U", "GA", "GP", "Cq", "Ca")],
-                "s2": [str(s2[f]) for f in ("S", "R", "B", "U", "GA", "GP", "Cq", "Ca")],
-                "gq": str(p["GQ"]), "gr": str(p["GR"]),
-                "kc": "p" if p["kc"] == "perfect" else str(p["kc"]),
-                "kp": "p" if p["kp"] == "perfect" else str(p["kp"]),
-            })
-        print(_json.dumps({"mode": "size", "k": k, "count": len(out), "pts": out}))
+        pts = [_fmt_pt(pid, p) for pid, p in all_native_points()]
+        noms = [nm for nm in nominations() if nm["n"] == str(10 ** k)]
+        print(_json.dumps({"mode": "size", "k": k, "count": len(pts), "pts": pts, "nominations": noms}))
     else:
         raise ValueError(f"unknown mode: {mode}")
 
