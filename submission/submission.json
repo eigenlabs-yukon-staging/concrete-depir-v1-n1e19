@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "title": "Starter: Finite-difference two-server PIR (4 KiB records) at n = 10^19",
+  "title": "Sparse affine tiles with binary suffixes at n = 10^19",
   "claims": [
     {
-      "statement": "For every odd D with 3 <= D <= m/2, the two-server finite-difference scheme of proof.md (one 4 KiB record per evaluation point, w = 32768 copies) is perfectly correct and perfectly private, and its per-server quantities and client gate counts match proof.md section 0 and costs.py.",
+      "statement": "Only for h=15,a=69,e=12,b=282624,d=1,Q=282661,c=73,w=32768,layout=groups,n0=10271609795295313920 the protocol in proof.md is perfectly correct and perfectly private for each single server, with exactly the costs in costs.py.",
       "evidence": [
         "proof.md",
         "costs.py"
@@ -14,59 +14,59 @@
         "size": "1e19",
         "kind": "theorem",
         "data": {
-          "family": "finite-differences",
-          "variant": "fd-table-4KiB",
-          "params": "integer m, odd integer D, 3 <= D <= m/2, k = 32768",
-          "costs_sha256": "200dd6a9032225ddcfc536803858e793dc9aa6f5ea5b6c5fcd628e9ea6b87b70",
+          "family": "sparse-tiles",
+          "variant": "sparse-tiles-19",
+          "params": "h=15,a=69,e=12,b=282624,d=1,Q=282661,c=73,w=32768,layout=groups,n0=10271609795295313920",
+          "costs_sha256": "ac0e5a51ace74b86eca2cabe54151c37428b4bba69a57b32bb2fc942aed913f8",
           "headline_point": {
-            "id": "m56D17",
-            "n0": "3211183185651302400",
+            "id": "sparse-tiles-19",
+            "n0": "10271609795295313920",
             "s1": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "5785454353160349929472",
+              "10786127524335",
+              "10786127524335",
+              "338713167270850560",
+              "338713167266611200",
+              "11016995128375192315528",
+              "4239360",
+              "4239360"
             ],
             "s2": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "5785454353160349929472",
+              "10786127524335",
+              "10786127524335",
+              "338713167270850560",
+              "338713167266611200",
+              "11016995128375192315528",
+              "4239360",
+              "4239360"
             ],
-            "gq": "34445",
-            "gr": "221394923786322",
+            "gq": "22077102",
+            "gr": "12718079",
             "kc": "p",
             "kp": "p"
           },
           "conversion": {
-            "kind": "copies",
-            "x": "m56D17",
+            "kind": "pad",
+            "x": "sparse-tiles-19",
             "y": "",
             "a": "1",
             "b": "1"
           },
           "exact_scores": {
-            "W": "221393234690272",
-            "S": "9444732965739290427392",
-            "C": "221393234690104",
-            "L": "885579695180133",
-            "P": "169638992484320669204480"
+            "S": "5785454353160349929472",
+            "P": "16802449481535542245000",
+            "W": "692152993984020480",
+            "C": "8478720",
+            "L": "34795181"
           }
         }
       }
     },
     {
-      "statement": "Server work W = 221393234690272 at n = 10^19 (copies of m56D17).",
+      "statement": "W = 692152993984020480 at n = 10^19 using the pad conversion for sparse-tiles-19.",
       "score": {
-        "numerator": "221393234690272",
+        "numerator": "692152993984020480",
         "denominator": "1"
       },
       "evidence": [
@@ -75,9 +75,9 @@
       ]
     },
     {
-      "statement": "Per-server storage S = 9444732965739290427392 bits at n = 10^19 (copies of m56D17).",
+      "statement": "S = 5785454353160349929472 at n = 10^19 using the pad conversion for sparse-tiles-19.",
       "score": {
-        "numerator": "9444732965739290427392",
+        "numerator": "5785454353160349929472",
         "denominator": "1"
       },
       "evidence": [
@@ -86,9 +86,9 @@
       ]
     },
     {
-      "statement": "Per-server communication C = 221393234690104 bits at n = 10^19 (copies of m56D17).",
+      "statement": "C = 8478720 at n = 10^19 using the pad conversion for sparse-tiles-19.",
       "score": {
-        "numerator": "221393234690104",
+        "numerator": "8478720",
         "denominator": "1"
       },
       "evidence": [
@@ -97,9 +97,9 @@
       ]
     },
     {
-      "statement": "Client work L = 885579695180133 gates at n = 10^19 (copies of m56D17).",
+      "statement": "L = 34795181 at n = 10^19 using the pad conversion for sparse-tiles-19.",
       "score": {
-        "numerator": "885579695180133",
+        "numerator": "34795181",
         "denominator": "1"
       },
       "evidence": [
@@ -108,9 +108,9 @@
       ]
     },
     {
-      "statement": "Preprocessing P = 169638992484320669204480 units at n = 10^19 (copies of m56D17).",
+      "statement": "P = 16802449481535542245000 at n = 10^19 using the pad conversion for sparse-tiles-19.",
       "score": {
-        "numerator": "169638992484320669204480",
+        "numerator": "16802449481535542245000",
         "denominator": "1"
       },
       "evidence": [
@@ -123,7 +123,7 @@
     {
       "id": "run_costs",
       "source": "costs.py",
-      "purpose": "Run starter small_case_test() and emit declared native points in the Docker sandbox.",
+      "purpose": "Test rank and setup circuits, scan native rank gates and emit exact costs for the declared tuple.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -166,47 +166,47 @@
         "k": 19,
         "pts": [
           {
-            "id": "m56D17",
-            "n0": "3211183185651302400",
+            "id": "sparse-tiles-19",
+            "n0": "10271609795295313920",
             "s1": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "5785454353160349929472",
+              "10786127524335",
+              "10786127524335",
+              "338713167270850560",
+              "338713167266611200",
+              "11016995128375192315528",
+              "4239360",
+              "4239360"
             ],
             "s2": [
-              "2361183241434822606848",
-              "1689096334",
-              "1689096334",
-              "55348308672512",
-              "56",
-              "40048564879645344694272",
-              "56",
-              "55348308672512"
+              "5785454353160349929472",
+              "10786127524335",
+              "10786127524335",
+              "338713167270850560",
+              "338713167266611200",
+              "11016995128375192315528",
+              "4239360",
+              "4239360"
             ],
-            "gq": "34445",
-            "gr": "221394923786322",
+            "gq": "22077102",
+            "gr": "12718079",
             "kc": "p",
             "kp": "p"
           }
         ],
         "conversion": {
-          "kind": "copies",
-          "x": "m56D17",
+          "kind": "pad",
+          "x": "sparse-tiles-19",
           "y": "",
           "a": "1",
           "b": "1"
         },
         "claimed_scores": {
-          "W": "221393234690272",
-          "S": "9444732965739290427392",
-          "C": "221393234690104",
-          "L": "885579695180133",
-          "P": "169638992484320669204480"
+          "S": "5785454353160349929472",
+          "P": "16802449481535542245000",
+          "W": "692152993984020480",
+          "C": "8478720",
+          "L": "34795181"
         }
       }
     }
